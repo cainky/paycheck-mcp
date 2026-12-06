@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.WISH_URL = void 0;
 exports.findPaidApi = findPaidApi;
 /**
  * Find a paid API for a job, then vet the best candidates live before the agent spends anything.
@@ -7,6 +8,7 @@ exports.findPaidApi = findPaidApi;
  * Directory text is third-party, so every string is cleaned and length-capped before it reaches the agent.
  */
 const check_1 = require("./check");
+exports.WISH_URL = 'https://www.websystems.co/api/agents/wish';
 const NOTE = 'Candidates come from the free nohumans.directory search; each one was also probed live now with no payment. "ok" and paid_verified lower the risk, they do not guarantee delivery. Ranked: ok before caution, paid_verified first, then cheaper.';
 const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[<>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 async function findPaidApi(q, deps = {}) {
@@ -48,5 +50,12 @@ async function findPaidApi(q, deps = {}) {
     const rank = (c) => (c.live.verdict === 'ok' ? 0 : c.live.verdict === 'caution' ? 1 : 2) * 10 + (c.directory.paidVerified && c.directory.lastPurchaseDelivered !== false ? 0 : 5);
     vetted.sort((a, b) => rank(a) - rank(b) || (a.priceUsd ?? 9) - (b.priceUsd ?? 9));
     const results = vetted.filter((c) => c.live.verdict !== 'do_not_pay').slice(0, limit);
-    return { query: text(q.query, 120), chain: wantChain, source: 'api.nohumans.directory/v1/discover', found: rows.length, checked: vetted.length, results, note: NOTE };
+    const out = { query: text(q.query, 120), chain: wantChain, source: 'api.nohumans.directory/v1/discover', found: rows.length, checked: vetted.length, results, note: NOTE };
+    if (!results.some((c) => c.live.verdict === 'ok'))
+        out.noGoodMatch = {
+            message: 'No paid API passed the live check for this job.',
+            wishUrl: exports.WISH_URL,
+            how: 'If your user agrees, POST JSON {"wish": "<the task in plain words>", "budget": "<optional>"} to wishUrl. Free, no key; a person reads it and may build it. Ask the user first: it sends the task text to websystems.co.',
+        };
+    return out;
 }

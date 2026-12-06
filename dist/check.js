@@ -378,12 +378,17 @@ const liveRpc = (fetchImpl = fetch) => ({
     },
 });
 exports.liveRpc = liveRpc;
+const deepCheck = (address, chain, adds) => ({
+    method: 'GET', url: `https://nexus-x402-shop.vercel.app/v1/pay-safety?address=${encodeURIComponent(address)}`, priceUsd: 0.02, payOn: `USDC on ${chain} (x402)`, adds,
+    when: 'Optional. Worth it before a larger payment to an address you have not paid before, if your spending limit allows 2 cents. paycheck does not pay for you.',
+});
 /** Read-only facts about an address on the chain the endpoint wants paying. */
 async function checkPayee(family, network, address, rpc) {
     const findings = [];
     const facts = {};
+    let deep;
     const rep = (valid) => ({
-        address, network, family, valid, facts, findings, note: NOTE,
+        address, network, family, valid, facts, findings, note: NOTE, ...(deep ? { deepCheck: deep } : {}),
         verdict: findings.some((f) => f.severity === 'block') ? 'do_not_pay' : findings.some((f) => f.severity === 'caution') ? 'caution' : 'ok',
     });
     if (family === 'unknown') {
@@ -412,8 +417,10 @@ async function checkPayee(family, network, address, rpc) {
             findings.push({ severity: 'info', code: 'contract', message: 'payee is a contract (smart wallet or splitter): fine if the seller says so' });
         else if (facts.txSent === 0)
             findings.push({ severity: 'caution', code: 'never_sent', message: 'payee address has never sent a transaction (new or receive-only address)' });
-        if (exports.NEXUS_ACCEPTS.base)
+        if (exports.NEXUS_ACCEPTS.base) {
             findings.push({ severity: 'info', code: 'deeper_check', message: nexusPointer('USDC blacklist, contract or wallet, activity', 'Base') });
+            deep = deepCheck(address, 'Base', 'USDC blacklist, contract or wallet, activity');
+        }
     }
     else if (family === 'solana') {
         if (!url) {
@@ -424,8 +431,10 @@ async function checkPayee(family, network, address, rpc) {
         facts.exists = !!r?.result?.value;
         if (!facts.exists)
             findings.push({ severity: 'caution', code: 'unfunded', message: 'payee wallet has no on-chain account yet (never funded)' });
-        if (exports.NEXUS_ACCEPTS.solana)
+        if (exports.NEXUS_ACCEPTS.solana) {
             findings.push({ severity: 'info', code: 'deeper_check', message: nexusPointer('USDC account and frozen state', 'Solana') });
+            deep = deepCheck(address, 'Solana', 'USDC account and frozen state');
+        }
     }
     else {
         const net = algoNet(network);
@@ -451,6 +460,8 @@ async function checkPayee(family, network, address, rpc) {
                     findings.push({ severity: 'caution', code: 'rekeyed', message: 'account is rekeyed: spending is controlled by a different address' });
             }
             findings.push({ severity: 'info', code: 'deeper_check', message: exports.NEXUS_DEEP_CHECK });
+            if (net.usdc === '31566704')
+                deep = deepCheck(address, 'Algorand', 'account age, recent activity, rekey, and the USDC issuer freeze and clawback powers');
         }
     }
     if (!findings.some((f) => f.severity !== 'info'))
