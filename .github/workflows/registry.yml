@@ -1,0 +1,27 @@
+name: Publish to the MCP registry
+
+# Run by hand (Actions tab -> this workflow -> Run workflow) after the npm version is live
+# (npm holds new versions for approval first, and the registry checks the npm package).
+# Logs in with GitHub OIDC, so no secret is needed for the io.github.cainky/* namespace.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: server.json version matches package.json
+        run: test "$(node -p "require('./server.json').version")" = "$(node -p "require('./package.json').version")"
+      - name: That version is live on npm
+        run: test "$(npm view paycheck-mcp@$(node -p "require('./package.json').version") version)" = "$(node -p "require('./package.json').version")"
+      - name: Install mcp-publisher
+        run: curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
+      - name: Listed
+        run: curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.cainky/paycheck-mcp" | grep -q paycheck-mcp
