@@ -1,0 +1,24 @@
+---
+name: check-before-you-pay
+description: Find a paid API, then around any x402 or HTTP 402 payment with USDC - check the seller before paying, verify the money moved after, and keep a spend ledger. Use whenever a payment plugin is about to spend or has just spent.
+---
+
+# Check before you pay, verify after
+
+## Choosing a seller
+0. If you need a paid API for a job and have no URL yet, call `find_paid_api` with what you need in plain words (add `chain` if your wallet only holds one chain, and `max_price_usd` for a limit). It returns candidates already probed live; prefer ones marked `ok` and `paidVerified`. Then continue below with the one you pick.
+
+## Before paying
+1. Call `check_x402_endpoint` with the exact URL. If the seller published a payee address in its docs or agent card, pass it as `expected_pay_to`. Pass `max_price_usd` if the user set a limit.
+2. Read `verdict`:
+   - `do_not_pay`: do not pay. Show the user the `findings` in plain words.
+   - `caution`: show the findings, then let the user decide. Keep the approval prompt.
+   - `ok`: continue to the normal payment flow. Pay only on an offer marked `usable`.
+3. For a bare address with no URL, call `check_payee` with the address and its network. On Algorand it checks that the address exists, has opted in to USDC and is not rekeyed; its findings point to a paid deeper check (account age, activity, issuer powers) from Nexus that the user can choose to buy.
+
+## After paying
+4. If you have the transaction hash, call `verify_payment` with the network, hash and the payTo address you paid. `settled` means the USDC reached that address. `mismatch`, `failed` or `not_found` means tell the user before doing anything else.
+5. Call `log_payment` with the URL, amount, network and hash. Set `delivered` to false if the seller returned nothing useful.
+6. When the user asks what was spent, call `spend_report`.
+
+Limits: these are read-only checks over one unpaid request and public chain facts. `ok` and `settled` do not prove the seller delivered. Nothing here signs or sends a payment or replaces the user's spending limit or approval.

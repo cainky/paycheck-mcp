@@ -1,0 +1,11 @@
+{
+  "name": "paycheck-mcp",
+  "version": "0.4.4",
+  "description": "MCP server that checks x402 sellers before an agent pays, verifies payments after, and keeps a spend ledger. Read-only.",
+  "bin": { "paycheck-mcp": "dist/server.js" },
+  "files": ["dist", "skills", "plugin.json", "mcp.json", ".claude-plugin", ".mcp.json"],
+  "license": "AGPL-3.0-only",
+  "engines": { "node": ">=18" },
+  "keywords": ["mcp", "x402", "payments", "usdc", "agents"],
+  "homepage": "https://nexus.websystems.co/agents.html"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "paycheck",
+  "version": "0.4.4",
+  "description": "Find a paid x402 API, check it before your agent pays, verify the money moved after, keep a local spend ledger. Base, Solana and Algorand. Never pays, no API key.",
+  "license": "AGPL-3.0-only",
+  "keywords": ["x402", "payments", "usdc", "safety", "mcp"],
+  "homepage": "https://nexus.websystems.co/agents.html"
+}

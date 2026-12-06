@@ -1,0 +1,445 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.liveRpc = exports.RPC_URLS = exports.NEXUS_DEEP_CHECK = exports.ALGO = void 0;
+exports.clean = clean;
+exports.familyOf = familyOf;
+exports.validAddress = validAddress;
+exports.parseChallenge = parseChallenge;
+exports.checkEndpoint = checkEndpoint;
+exports.algoNet = algoNet;
+exports.checkPayee = checkPayee;
+/**
+ * Check an x402 endpoint, and the address it asks to be paid, BEFORE an agent pays.
+ * Runs locally: one unpaid GET (no payment is ever signed or sent), plus optional read-only RPC lookups.
+ * Verdict is a heuristic over what the endpoint advertises and public chain facts; it cannot prove delivery.
+ */
+const hostguard_1 = require("./hostguard");
+const node_crypto_1 = require("node:crypto");
+const promises_1 = require("node:dns/promises");
+const safefetch_1 = require("./safefetch");
+const NOTE = 'Heuristic. One unpaid request and public chain facts: it cannot prove the seller will deliver or who controls the address. No payment was signed or sent.';
+// 6-decimal USDC contracts/mints/ASAs we can price without guessing
+const USDC = {
+    '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': 'USDC (Base)',
+    '0x036cbd53842c5426634e7929541ec2318f3dcf7e': 'USDC (Base Sepolia)',
+    '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': 'USDC (Ethereum)',
+    'epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwytdt1v': 'USDC (Solana)',
+    '0x3c499c542cef5e3811e1192ce70d8cc03d5c3359': 'USDC (Polygon)',
+    '0xaf88d065e77c8cc2239327c5edb3a432268e5831': 'USDC (Arbitrum)',
+    '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9': 'USDT (Arbitrum)',
+    '0x0b2c639c533813f4aa9d7837caf62653d097ff85': 'USDC (Optimism)',
+    'es9vmfrzacermjfrf4h2fyd4kconky11mcce8benwnyb': 'USDT (Solana)',
+    '31566704': 'USDC (Algorand)',
+    '10458941': 'USDC (Algorand TestNet)',
+};
+const KNOWN_ASSETS = [
+    ['4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', 'USDC (Solana devnet)'],
+];
+for (const [k, v] of KNOWN_ASSETS)
+    USDC[k.toLowerCase()] = v;
+/** Seller-controlled text reaches the agent's context. Keep only characters that appear in networks, assets, addresses and hosts. */
+function clean(v, max = 100) {
+    return String(v ?? '').replace(/[^A-Za-z0-9:._\/=+@\-]/g, '?').slice(0, max);
+}
+function familyOf(network) {
+    const n = String(network || '').toLowerCase();
+    if (n.startsWith('eip155:') || ['base', 'base-sepolia', 'ethereum', 'polygon', 'arbitrum', 'optimism', 'avalanche', 'sepolia'].includes(n))
+        return 'evm';
+    if (n.startsWith('solana'))
+        return 'solana';
+    if (n.startsWith('algorand') || n === 'algorand-mainnet' || n === 'algorand-testnet')
+        return 'algorand';
+    return 'unknown';
+}
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58decodeLen(s) {
+    let n = 0n;
+    for (const ch of s) {
+        const i = B58.indexOf(ch);
+        if (i < 0)
+            return null;
+        n = n * 58n + BigInt(i);
+    }
+    let len = 0;
+    while (n > 0n) {
+        len++;
+        n >>= 8n;
+    }
+    for (const ch of s) {
+        if (ch === '1')
+            len++;
+        else
+            break;
+    }
+    return len;
+}
+function b32decode(s) {
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = 0, val = 0;
+    const out = [];
+    for (const ch of s) {
+        const i = A.indexOf(ch);
+        if (i < 0)
+            return null;
+        val = (val << 5) | i;
+        bits += 5;
+        if (bits >= 8) {
+            out.push((val >>> (bits - 8)) & 255);
+            bits -= 8;
+        }
+    }
+    return Buffer.from(out);
+}
+function validAddress(family, a) {
+    if (family === 'evm')
+        return /^0x[0-9a-fA-F]{40}$/.test(a);
+    if (family === 'solana')
+        return a.length >= 32 && a.length <= 44 && b58decodeLen(a) === 32;
+    if (family === 'algorand') {
+        if (!/^[A-Z2-7]{58}$/.test(a))
+            return false;
+        const raw = b32decode(a);
+        if (!raw || raw.length < 36)
+            return false;
+        const pub = raw.subarray(0, 32), chk = raw.subarray(32, 36);
+        return (0, node_crypto_1.createHash)('sha512-256').update(pub).digest().subarray(28).equals(chk);
+    }
+    return false;
+}
+/** Normalise an x402 challenge (v2 PAYMENT-REQUIRED header, or v1/v2 JSON body) into offers. */
+function parseChallenge(headers, bodyText) {
+    const get = (k) => headers instanceof Headers ? headers.get(k) : headers[k] ?? headers[k.toLowerCase()] ?? null;
+    let doc = null;
+    const h = get('payment-required');
+    if (h) {
+        try {
+            doc = JSON.parse(Buffer.from(h, 'base64').toString('utf8'));
+        }
+        catch { /* fall through to body */ }
+    }
+    if (!doc) {
+        try {
+            doc = JSON.parse(bodyText);
+        }
+        catch {
+            doc = null;
+        }
+    }
+    if (!doc || !Array.isArray(doc.accepts))
+        return { version: null, resource: null, offers: [] };
+    const resource = typeof doc.resource === 'string' ? clean(doc.resource, 200) : typeof doc.resource?.url === 'string' ? clean(doc.resource.url, 200) : null;
+    const offers = doc.accepts.filter((o) => o && typeof o === 'object').map((o) => {
+        const network = typeof o.network === 'string' ? clean(o.network) : null;
+        const family = familyOf(network);
+        const asset = o.asset != null ? clean(o.asset) : null;
+        const amt = o.amount ?? o.maxAmountRequired;
+        const amountBaseUnits = amt != null && /^\d+$/.test(String(amt)) ? String(amt) : null;
+        const assetName = asset ? USDC[asset.toLowerCase()] ?? null : null;
+        const amountUsd = assetName && amountBaseUnits ? Number(amountBaseUnits) / 1e6 : null;
+        const payToRaw = typeof o.payTo === 'string' ? o.payTo.trim().slice(0, 128) : null;
+        const payTo = payToRaw === null ? null : clean(payToRaw, 128);
+        return {
+            scheme: typeof o.scheme === 'string' ? clean(o.scheme, 32) : null, network, family, asset, assetName, amountBaseUnits, amountUsd, payTo,
+            payToValid: payToRaw ? validAddress(family, payToRaw) : null,
+            resource: typeof o.resource === 'string' ? clean(o.resource, 200) : resource,
+        };
+    });
+    return { version: typeof doc.x402Version === 'number' ? doc.x402Version : null, resource, offers };
+}
+async function readCapped(res, max) {
+    if (!res.body)
+        return '';
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let out = '';
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done)
+            break;
+        out += dec.decode(value, { stream: true });
+        if (out.length >= max) {
+            await reader.cancel().catch(() => { });
+            break;
+        }
+    }
+    return out.slice(0, max);
+}
+async function checkEndpoint(url, opts = {}) {
+    const findings = [];
+    const add = (severity, code, message) => findings.push({ severity, code, message });
+    const base = { url, verdict: 'ok', status: null, x402Version: null, latencyMs: null, offers: [], findings, note: NOTE };
+    const finish = () => {
+        base.verdict = findings.some((f) => f.severity === 'block') ? 'do_not_pay' : findings.some((f) => f.severity === 'caution') ? 'caution' : 'ok';
+        return base;
+    };
+    let u;
+    try {
+        u = new URL(url);
+    }
+    catch {
+        add('block', 'bad_url', 'not a valid URL');
+        return finish();
+    }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+        add('block', 'bad_scheme', `unsupported scheme ${clean(u.protocol, 20)}`);
+        return finish();
+    }
+    if (!opts.allowLocal && (0, hostguard_1.privateHost)(u.hostname)) {
+        add('block', 'private_host', 'refusing to probe a local or private address');
+        return finish();
+    }
+    if (!opts.allowLocal) {
+        // a public-looking name can still point at a private address: resolve first and refuse if any answer is private
+        try {
+            const addrs = opts.resolveHost ? await opts.resolveHost(u.hostname) : (await (0, promises_1.lookup)(u.hostname, { all: true })).map((a) => a.address);
+            if (addrs.some((a) => (0, hostguard_1.privateHost)(a))) {
+                add('block', 'private_host', `${clean(u.hostname, 80)} resolves to a local or private address`);
+                return finish();
+            }
+        }
+        catch { /* unresolvable names fail at fetch with a clear message */ }
+    }
+    if (u.protocol === 'http:' && !(0, hostguard_1.privateHost)(u.hostname))
+        add('caution', 'plain_http', 'endpoint is plain http: the challenge and result can be altered in transit');
+    // unless local probing is allowed, connect through a guard that checks the address the socket really uses (no rebinding window)
+    const f = opts.fetchImpl ?? (opts.allowLocal ? fetch : ((i, init) => (0, safefetch_1.safeFetch)(String(i), init)));
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? 8000);
+    const t0 = Date.now();
+    let res;
+    let text = '';
+    try {
+        res = await f(url, { method: 'GET', redirect: 'manual', signal: ac.signal, headers: { accept: 'application/json', 'user-agent': 'paycheck/0.1 (unpaid probe)' } });
+        text = await readCapped(res, 65536);
+    }
+    catch (e) {
+        clearTimeout(timer);
+        add('block', ac.signal.aborted ? 'timeout' : 'unreachable', ac.signal.aborted ? 'no answer within the timeout' : `request failed: ${clean(e?.message || e, 100)}`);
+        return finish();
+    }
+    clearTimeout(timer);
+    base.latencyMs = Date.now() - t0;
+    base.status = res.status;
+    // Many paid APIs only answer POST. When GET shows no usable challenge (404/405/403/400, or a 402 we cannot read),
+    // send one unpaid POST with an empty JSON object. A real x402 seller answers 402 before running anything.
+    // If POST is not a 402 either, the GET result stands.
+    const getHadChallenge = res.status === 402 && parseChallenge(res.headers, text).offers.length > 0;
+    if (!getHadChallenge && [400, 402, 403, 404, 405, 415, 422].includes(res.status)) {
+        const ac2 = new AbortController();
+        const timer2 = setTimeout(() => ac2.abort(), opts.timeoutMs ?? 8000);
+        try {
+            const r2 = await f(url, { method: 'POST', redirect: 'manual', signal: ac2.signal, body: '{}', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'paycheck/0.1 (unpaid probe)' } });
+            const t2 = await readCapped(r2, 65536);
+            if (r2.status === 402 && parseChallenge(r2.headers, t2).offers.length > 0) {
+                res = r2;
+                text = t2;
+                base.status = 402;
+                add('info', 'probed_with_post', 'GET did not show a price, so one unpaid POST with an empty body was sent; it answered with a payment challenge. Call this endpoint with POST.');
+            }
+        }
+        catch { /* keep the GET result */ }
+        finally {
+            clearTimeout(timer2);
+        }
+    }
+    if (res.status >= 300 && res.status < 400) {
+        add('caution', 'redirect', `endpoint redirects (${res.status}) to ${clean(res.headers.get('location') ?? 'unknown', 120)}: probe the final URL instead; a payment goes to whoever answers there`);
+        return finish();
+    }
+    if (res.status !== 402) {
+        if (res.status === 200)
+            add('caution', 'no_paywall', 'answered 200 without asking for payment: it is free right now, do not pay');
+        else if (res.status === 405)
+            add('caution', 'method', '405: this route may need POST; a GET probe cannot see its price');
+        else
+            add('caution', 'not_402', `answered ${res.status}, not 402: it is not asking for payment on a plain GET`);
+        return finish();
+    }
+    const ch = parseChallenge(res.headers, text);
+    base.x402Version = ch.version;
+    base.offers = ch.offers;
+    if (!ch.offers.length) {
+        add('block', 'unparseable_challenge', '402 without a readable x402 challenge (no accepts list in the PAYMENT-REQUIRED header or body)');
+        return finish();
+    }
+    const max = opts.maxPriceUsd ?? 1;
+    // Sellers list many chains and an agent pays on one. An offer is usable when its address is valid for its chain,
+    // the amount is a whole number and the asset is a recognised stablecoin. Defects on other offers are notes, not stops.
+    const isUsable = (o) => !!o.payTo && o.payToValid === true && !!o.amountBaseUnits && !!o.assetName && (!o.scheme || o.scheme === 'exact');
+    const usable = ch.offers.filter(isUsable);
+    for (const o of ch.offers)
+        o.usable = isUsable(o);
+    const sev = (s) => (usable.length ? 'info' : s);
+    const avoid = usable.length ? 'avoid this offer: ' : '';
+    const payees = new Set();
+    for (const o of ch.offers) {
+        const tag = `${o.network ?? '?'}`;
+        if (o.scheme && o.scheme !== 'exact')
+            add(sev('caution'), 'scheme', `${tag}: ${avoid}scheme "${o.scheme}" is not "exact"; check your wallet supports it`);
+        if (!o.payTo)
+            add(sev('block'), 'no_payto', `${tag}: ${avoid}no payTo address`);
+        else {
+            payees.add(o.payTo);
+            if (o.family === 'unknown')
+                add(sev('caution'), 'unknown_network', `${tag}: network not recognised, address not validated`);
+            else if (o.payToValid === false)
+                add(sev('block'), 'bad_payto', `${tag}: ${avoid}payTo ${o.payTo} is not a valid ${o.family} address, a payment would be lost`);
+        }
+        if (!o.amountBaseUnits)
+            add(sev('block'), 'bad_amount', `${tag}: ${avoid}amount missing or not a whole number of base units`);
+        else if (!o.assetName)
+            add(sev('caution'), 'unknown_asset', `${tag}: asset ${o.asset} is not a recognised stablecoin; the dollar price cannot be checked`);
+        if (o.resource) {
+            try {
+                if (new URL(o.resource).host !== u.host)
+                    add('caution', 'resource_host', `${tag}: challenge is for ${clean(new URL(o.resource).host, 80)}, not ${clean(u.host, 80)}`);
+            }
+            catch { /* ignore */ }
+        }
+    }
+    const cheapest = usable.reduce((m, o) => (o.amountUsd !== null && (m === null || o.amountUsd < m) ? o.amountUsd : m), null);
+    if (cheapest !== null && cheapest > max)
+        add('caution', 'price', `cheapest usable offer asks $${cheapest}, above your limit of $${max}`);
+    if (payees.size > 1 && new Set(ch.offers.map((o) => o.family)).size === 1)
+        add('caution', 'many_payees', 'several different payTo addresses on the same chain family');
+    if (opts.expectedPayTo) {
+        const want = opts.expectedPayTo;
+        const hit = ch.offers.some((o) => o.payTo && (o.family === 'evm' ? o.payTo.toLowerCase() === want.toLowerCase() : o.payTo === want));
+        if (!hit)
+            add('block', 'payto_mismatch', `payTo does not match the address you expected (${clean(want, 128)}): do not pay`);
+    }
+    if (base.latencyMs > 5000)
+        add('caution', 'slow', `challenge took ${base.latencyMs}ms`);
+    if (opts.rpc) {
+        for (const o of ch.offers) {
+            if (!o.payTo || o.payToValid !== true)
+                continue;
+            try {
+                const p = await checkPayee(o.family, o.network ?? '', o.payTo, opts.rpc);
+                for (const x of p.findings) {
+                    // with several usable offers a bad payee on one is a reason to pick another, not to stop
+                    const sv = x.severity === 'block' && usable.length > 1 ? 'caution' : x.severity;
+                    findings.push({ ...x, severity: sv, message: `${clean(o.network)}: ${sv !== x.severity ? 'avoid this offer: ' : ''}${x.message}` });
+                }
+            }
+            catch (e) {
+                add('info', 'payee_lookup_failed', `${o.network}: payee lookup failed (${String(e?.message || e).slice(0, 60)})`);
+            }
+        }
+    }
+    if (!findings.length)
+        add('info', 'clean', 'challenge is well formed, address valid, price within limit');
+    return finish();
+}
+// Algorand: public indexer (algonode, no key). CAIP-2 references are the first 32 chars of the genesis hash.
+exports.ALGO = {
+    mainnet: { idx: 'https://mainnet-idx.algonode.cloud', usdc: '31566704' },
+    testnet: { idx: 'https://testnet-idx.algonode.cloud', usdc: '10458941' },
+};
+function algoNet(network) {
+    const n = network.toLowerCase();
+    if (n.startsWith('algorand:wghe2pwdvd7s12bl5faop20egyesn73k') || n === 'algorand-mainnet' || n === 'algorand')
+        return exports.ALGO.mainnet;
+    if (n.startsWith('algorand:sgo1gkszye7iepittxcbyw9x8fmnrcde') || n === 'algorand-testnet')
+        return exports.ALGO.testnet;
+    return null;
+}
+exports.NEXUS_DEEP_CHECK = 'Deeper Algorand check (account age, recent activity, issuer powers) is sold as a paid x402 endpoint by Nexus: GET https://nexus-x402-shop.vercel.app/v1/pay-safety?address=<address> (2 cents USDC on Algorand, https://nexus.websystems.co/agents.html).';
+exports.RPC_URLS = {
+    'eip155:8453': 'https://mainnet.base.org', base: 'https://mainnet.base.org',
+    'eip155:84532': 'https://sepolia.base.org', 'base-sepolia': 'https://sepolia.base.org',
+    'solana:5eykt4usfv8p8njdtrepy1vzqkqzkvdp': 'https://api.mainnet-beta.solana.com', solana: 'https://api.mainnet-beta.solana.com',
+    'solana:etwtrabzayq6imfeykouru166vu2xqa1': 'https://api.devnet.solana.com',
+};
+const liveRpc = (fetchImpl = fetch) => ({
+    post: async (url, body) => {
+        const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+        if (!r.ok)
+            throw new Error(`rpc ${r.status}`);
+        return r.json();
+    },
+    get: async (url) => {
+        const r = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+        if (r.status === 404)
+            return null;
+        if (!r.ok)
+            throw new Error(`rpc ${r.status}`);
+        return r.json();
+    },
+});
+exports.liveRpc = liveRpc;
+/** Read-only facts about an address on the chain the endpoint wants paying. */
+async function checkPayee(family, network, address, rpc) {
+    const findings = [];
+    const facts = {};
+    const rep = (valid) => ({
+        address, network, family, valid, facts, findings, note: NOTE,
+        verdict: findings.some((f) => f.severity === 'block') ? 'do_not_pay' : findings.some((f) => f.severity === 'caution') ? 'caution' : 'ok',
+    });
+    if (family === 'unknown') {
+        findings.push({ severity: 'caution', code: 'unknown_network', message: 'network not recognised: cannot check this address' });
+        return rep(false);
+    }
+    if (!validAddress(family, address)) {
+        findings.push({ severity: 'block', code: 'bad_address', message: `not a valid ${family} address` });
+        return rep(false);
+    }
+    if (!rpc) {
+        findings.push({ severity: 'info', code: 'format_only', message: 'address format is valid; no chain lookup was made' });
+        return rep(true);
+    }
+    const url = exports.RPC_URLS[network.toLowerCase()];
+    if (family === 'evm') {
+        if (!url) {
+            findings.push({ severity: 'info', code: 'no_rpc', message: 'no public RPC configured for this network: format checked only' });
+            return rep(true);
+        }
+        const call = (method, params) => rpc.post(url, { jsonrpc: '2.0', id: 1, method, params }).then((r) => r.result);
+        const [code, nonce] = await Promise.all([call('eth_getCode', [address, 'latest']), call('eth_getTransactionCount', [address, 'latest'])]);
+        facts.isContract = typeof code === 'string' && code !== '0x';
+        facts.txSent = parseInt(String(nonce), 16);
+        if (facts.isContract)
+            findings.push({ severity: 'info', code: 'contract', message: 'payee is a contract (smart wallet or splitter): fine if the seller says so' });
+        else if (facts.txSent === 0)
+            findings.push({ severity: 'caution', code: 'never_sent', message: 'payee address has never sent a transaction (new or receive-only address)' });
+    }
+    else if (family === 'solana') {
+        if (!url) {
+            findings.push({ severity: 'info', code: 'no_rpc', message: 'no public RPC configured for this network: format checked only' });
+            return rep(true);
+        }
+        const r = await rpc.post(url, { jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [address, { encoding: 'base64' }] });
+        facts.exists = !!r?.result?.value;
+        if (!facts.exists)
+            findings.push({ severity: 'caution', code: 'unfunded', message: 'payee wallet has no on-chain account yet (never funded)' });
+    }
+    else {
+        const net = algoNet(network);
+        if (!net || !rpc.get) {
+            findings.push({ severity: 'info', code: 'format_only', message: 'Algorand address valid; network not recognised, no chain lookup made' });
+        }
+        else {
+            const r = await rpc.get(`${net.idx}/v2/accounts/${address}`);
+            const a = r?.account;
+            if (!a) {
+                facts.exists = false;
+                findings.push({ severity: 'block', code: 'unfunded', message: 'Algorand account has never been funded: it cannot hold USDC, so a payment would fail' });
+            }
+            else {
+                const h = (a.assets || []).find((x) => String(x['asset-id']) === net.usdc);
+                facts.optedInUsdc = !!h;
+                facts.rekeyed = !!a['auth-addr'];
+                if (!h)
+                    findings.push({ severity: 'block', code: 'not_opted_in', message: 'address has not opted in to USDC: a transfer would fail' });
+                else if (h['is-frozen'])
+                    findings.push({ severity: 'block', code: 'frozen', message: 'USDC is frozen for this address: a transfer would fail' });
+                if (a['auth-addr'])
+                    findings.push({ severity: 'caution', code: 'rekeyed', message: 'account is rekeyed: spending is controlled by a different address' });
+            }
+            findings.push({ severity: 'info', code: 'deeper_check', message: exports.NEXUS_DEEP_CHECK });
+        }
+    }
+    if (!findings.some((f) => f.severity !== 'info'))
+        findings.unshift({ severity: 'info', code: 'clean', message: 'no red flags in the facts checked' });
+    return rep(true);
+}
