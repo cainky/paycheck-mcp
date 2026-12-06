@@ -27,3 +27,6 @@ jobs:
       - name: Server starts and lists its tools
         run: printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | timeout 10 node dist/server.js | grep -q check_x402_endpoint
       - run: npm publish --access public --provenance
+        env:
+          # Only needed for the very first publish. Once trusted publishing is set up on npm, delete the NPM_TOKEN secret.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
