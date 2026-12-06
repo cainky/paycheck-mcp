@@ -63,7 +63,7 @@ No account, no key, no telemetry, no analytics. Nothing is shared with Nexus unl
 
 - the endpoint URL you ask it to check (one unpaid GET, sometimes one unpaid POST with an empty body; redirects are not followed)
 - public chain RPCs and the public Algorand indexer, with the address or transaction hash you ask about (mainnet.base.org, sepolia.base.org, api.mainnet-beta.solana.com, api.devnet.solana.com, mainnet-idx.algonode.cloud, testnet-idx.algonode.cloud)
-- api.nohumans.directory, with your search text, only when you call `find_paid_api`
+- api.nohumans.directory and the Nexus market (nexus-x402-shop.vercel.app/v1/paywalls), with your search text, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
 
 The spend ledger stays in a local file.
 

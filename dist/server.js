@@ -38,7 +38,7 @@ const TOOLS = [
     },
     {
         name: 'find_paid_api',
-        description: 'Find a paid x402 API for a job (e.g. "weather forecast", "token price", "web search"), then vet the best matches live with no payment. Returns ranked candidates with price, chains, the directory\'s paid-delivery evidence and a live ok / caution verdict. Use before choosing where to spend. Optional chain filter such as base, solana or algorand.',
+        description: 'Find a paid x402 API or a dataset for sale for a job (e.g. "weather forecast", "token price", "web search"), from nohumans.directory and the Nexus market, then vet the best matches live with no payment. Returns ranked candidates with price, chains, the directory\'s paid-delivery evidence and a live ok / caution verdict. Use before choosing where to spend. Optional chain filter such as base, solana or algorand.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -101,7 +101,7 @@ async function callTool(name, args, env = process.env) {
     if (name === 'find_paid_api') {
         if (typeof args?.query !== 'string' || !args.query.trim())
             throw new Error('query is required');
-        return (0, discover_1.findPaidApi)({ query: args.query, maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : undefined, chain: typeof args.chain === 'string' ? args.chain : undefined, limit: typeof args.limit === 'number' ? args.limit : undefined });
+        return (0, discover_1.findPaidApi)({ query: args.query, maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : undefined, chain: typeof args.chain === 'string' ? args.chain : undefined, limit: typeof args.limit === 'number' ? args.limit : undefined }, { noNexus: env.PAYCHECK_NO_NEXUS_SEARCH === '1' });
     }
     if (name === 'verify_payment') {
         if (typeof args?.network !== 'string' || typeof args?.tx_hash !== 'string' || typeof args?.pay_to !== 'string')
@@ -124,7 +124,7 @@ async function handle(msg, env) {
         return null; // notification
     switch (msg.method) {
         case 'initialize':
-            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.5.0' } });
+            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.5.1' } });
         case 'ping': return ok({});
         case 'tools/list': return ok({ tools: TOOLS });
         case 'tools/call':
