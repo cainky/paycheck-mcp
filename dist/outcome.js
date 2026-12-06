@@ -1,23 +1,27 @@
 "use strict";
 /**
  * Opt-in delivery reporting, and the "buy this next" pointer.
- * Reporting is OFF unless PAYCHECK_REPORT=1. When on, log_payment sends exactly: payee address, seller host, network,
+ * Since 0.5.2 paycheck sends no reports: Nexus counts only reports signed by the paying wallet, and paycheck never holds keys.
+ * PAYCHECK_REPORT=1 now only explains that. Older text kept for reference: when on, log_payment sent exactly: payee address, seller host, network,
  * transaction hash and delivered yes/no. The shop reads the paying wallet from the chain itself. No amount, no path or query, no IP kept by the shop.
  * paycheck never signs or sends a payment; the pointer only describes a paid call the agent may choose to make.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.reportingOn = exports.NEXUS_REPUTATION = exports.SHOP = void 0;
+exports.reportingOn = exports.SIGNED_ONLY = exports.NEXUS_REPUTATION = exports.SHOP = void 0;
 exports.reportOutcome = reportOutcome;
 exports.nextPaidCheck = nextPaidCheck;
-exports.SHOP = 'https://nexus-x402-shop.vercel.app';
+exports.SHOP = 'https://nexus.websystems.co';
 /** Flip to true once the shop's /v1/reputation and /v1/outcome routes are live. Until then nothing points at them. */
 exports.NEXUS_REPUTATION = { live: false };
+exports.SIGNED_ONLY = 'Nexus now counts only delivery reports signed by the wallet that paid, and paycheck holds no keys, so paycheck sends nothing. To share outcomes, pay through the allowance MCP and call its report_delivery.';
 const reportingOn = (env = process.env) => env.PAYCHECK_REPORT === '1';
 exports.reportingOn = reportingOn;
 /** Returns what happened, in words the agent can pass on. Never throws. */
 async function reportOutcome(o, env = process.env, f = fetch) {
     if (!(0, exports.reportingOn)(env))
-        return { reported: false, why: 'reporting is off (set PAYCHECK_REPORT=1 to opt in)' };
+        return { reported: false, why: 'reporting is off' };
+    if (env.PAYCHECK_REPORT_URL === undefined)
+        return { reported: false, why: exports.SIGNED_ONLY };
     if (typeof o.delivered !== 'boolean')
         return { reported: false, why: 'delivered was not set' };
     if (!o.txHash || !o.network)

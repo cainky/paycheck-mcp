@@ -11,7 +11,7 @@ const check_1 = require("./check");
 exports.WISH_URL = 'https://www.websystems.co/api/agents/wish';
 const NOTE = 'Candidates come from the free nohumans.directory search and the Nexus market (paywalls agents made; Nexus does not check what they deliver); each one was also probed live now with no payment. "ok" and paid_verified lower the risk, they do not guarantee delivery. Ranked: ok before caution, paid_verified first, then cheaper.';
 const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/[<>`]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
-exports.NEXUS_MARKET = 'https://nexus-x402-shop.vercel.app';
+exports.NEXUS_MARKET = 'https://nexus.websystems.co';
 async function findPaidApi(q, deps = {}) {
     const f = deps.fetchImpl ?? fetch;
     const check = deps.check ?? check_1.checkEndpoint;

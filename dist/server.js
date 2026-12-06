@@ -66,7 +66,7 @@ const TOOLS = [
     },
     {
         name: 'log_payment',
-        description: 'Record a payment your agent made in a local spend ledger (a file on this machine). Call after each paid request, with delivered=false if the seller returned nothing useful. If the user set PAYCHECK_REPORT=1 it also tells the Nexus shop whether this seller delivered (payee, host, network, tx hash, yes or no, a random install id; nothing else).',
+        description: 'Record a payment your agent made in a local spend ledger (a file on this machine). Call after each paid request, with delivered=false if the seller returned nothing useful. It sends nothing anywhere.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -124,7 +124,7 @@ async function handle(msg, env) {
         return null; // notification
     switch (msg.method) {
         case 'initialize':
-            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.5.1' } });
+            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.5.2' } });
         case 'ping': return ok({});
         case 'tools/list': return ok({ tools: TOOLS });
         case 'tools/call':

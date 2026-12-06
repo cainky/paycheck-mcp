@@ -59,17 +59,17 @@ Algorand USDC (asset 31566704) is supported end to end using the free public Alg
 
 ## What leaves your machine
 
-No account, no key, no telemetry, no analytics. Nothing is shared with Nexus unless you set `PAYCHECK_REPORT=1` (below). Requests go only to:
+No account, no key, no telemetry, no analytics. Nothing is sent to Nexus except your search text when you call `find_paid_api`. Requests go only to:
 
 - the endpoint URL you ask it to check (one unpaid GET, sometimes one unpaid POST with an empty body; redirects are not followed)
 - public chain RPCs and the public Algorand indexer, with the address or transaction hash you ask about (mainnet.base.org, sepolia.base.org, api.mainnet-beta.solana.com, api.devnet.solana.com, mainnet-idx.algonode.cloud, testnet-idx.algonode.cloud)
-- api.nohumans.directory and the Nexus market (nexus-x402-shop.vercel.app/v1/paywalls), with your search text, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
+- api.nohumans.directory and the Nexus market (nexus.websystems.co/v1/paywalls), with your search text, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
 
 The spend ledger stays in a local file.
 
-### Optional: share delivery outcomes (off by default)
+### Delivery outcomes
 
-Set `PAYCHECK_REPORT=1` and each `log_payment` call that has a transaction hash, a `pay_to` and a `delivered` value also sends one small report to the Nexus shop (nexus-x402-shop.vercel.app): payee address, seller host, network, transaction hash and delivered yes or no. No amount, no URL path or query, no key, no install id. The shop checks on chain that USDC really went to that payee in that transaction, and counts reporters by the paying wallet it reads there. The result feeds a delivery record per payee that the shop sells as a 2-cent lookup. Leave the variable unset and nothing is ever sent. `PAYCHECK_REPORT_URL` changes the target. Private, loopback and internal addresses are refused, including names that resolve to them.
+Since 0.5.2 paycheck sends no delivery reports. The Nexus delivery record now counts only reports signed by the wallet that paid, and paycheck never holds keys. `PAYCHECK_REPORT=1` now only explains this in `log_payment`'s `report` field.
 
 ## Limits
 

@@ -353,8 +353,8 @@ function algoNet(network) {
 }
 /** Flip a chain to true once the Nexus shop really takes USDC on it (a settled test payment has run). Until then no pointer is shown for that chain. */
 exports.NEXUS_ACCEPTS = { base: false, solana: false };
-const nexusPointer = (what, chain) => `Deeper ${chain} check (${what}) is sold as a paid x402 endpoint by Nexus: GET https://nexus-x402-shop.vercel.app/v1/pay-safety?address=<address> (2 cents USDC on ${chain}, https://nexus.websystems.co/agents.html).`;
-exports.NEXUS_DEEP_CHECK = 'Deeper Algorand check (account age, recent activity, issuer powers) is sold as a paid x402 endpoint by Nexus: GET https://nexus-x402-shop.vercel.app/v1/pay-safety?address=<address> (2 cents USDC on Algorand, https://nexus.websystems.co/agents.html).';
+const nexusPointer = (what, chain) => `Deeper ${chain} check (${what}) is sold as a paid x402 endpoint by Nexus: GET https://nexus.websystems.co/v1/pay-safety?address=<address> (2 cents USDC on ${chain}, https://nexus.websystems.co/agents.html).`;
+exports.NEXUS_DEEP_CHECK = 'Deeper Algorand check (account age, recent activity, issuer powers) is sold as a paid x402 endpoint by Nexus: GET https://nexus.websystems.co/v1/pay-safety?address=<address> (2 cents USDC on Algorand, https://nexus.websystems.co/agents.html).';
 exports.RPC_URLS = {
     'eip155:8453': 'https://mainnet.base.org', base: 'https://mainnet.base.org',
     'eip155:84532': 'https://sepolia.base.org', 'base-sepolia': 'https://sepolia.base.org',
@@ -379,7 +379,7 @@ const liveRpc = (fetchImpl = fetch) => ({
 });
 exports.liveRpc = liveRpc;
 const deepCheck = (address, chain, adds) => ({
-    method: 'GET', url: `https://nexus-x402-shop.vercel.app/v1/pay-safety?address=${encodeURIComponent(address)}`, priceUsd: 0.02, payOn: `USDC on ${chain} (x402)`, adds,
+    method: 'GET', url: `https://nexus.websystems.co/v1/pay-safety?address=${encodeURIComponent(address)}`, priceUsd: 0.02, payOn: `USDC on ${chain} (x402)`, adds,
     when: 'Optional. Worth it before a larger payment to an address you have not paid before, if your spending limit allows 2 cents. paycheck does not pay for you.',
 });
 /** Read-only facts about an address on the chain the endpoint wants paying. */

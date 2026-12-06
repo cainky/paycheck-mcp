@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "paycheck",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Find a paid x402 API, check it before your agent pays, verify the money moved after, keep a local spend ledger. Base, Solana and Algorand. Never pays, no API key.",
   "license": "AGPL-3.0-only",
   "keywords": [
