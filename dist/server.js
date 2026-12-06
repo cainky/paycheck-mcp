@@ -66,11 +66,11 @@ const TOOLS = [
     },
     {
         name: 'log_payment',
-        description: 'Record a payment your agent made in a local spend ledger (a file on this machine). Call after each paid request, with delivered=false if the seller returned nothing useful.',
+        description: 'Record a payment your agent made in a local spend ledger (a file on this machine). Call after each paid request, with delivered=false if the seller returned nothing useful. If the user set PAYCHECK_REPORT=1 it also tells the Nexus shop whether this seller delivered (payee, host, network, tx hash, yes or no, a random install id; nothing else).',
         inputSchema: {
             type: 'object',
             properties: {
-                url: { type: 'string' }, amount_usd: { type: 'number' }, network: { type: 'string' }, tx_hash: { type: 'string' },
+                url: { type: 'string' }, amount_usd: { type: 'number' }, network: { type: 'string' }, tx_hash: { type: 'string' }, pay_to: { type: 'string', description: 'The payTo address you paid. Only used if the user turned on outcome reporting.' },
                 delivered: { type: 'boolean', description: 'true if the response was usable, false if not' }, note: { type: 'string' },
             },
             required: ['url', 'amount_usd'],
@@ -124,7 +124,7 @@ async function handle(msg, env) {
         return null; // notification
     switch (msg.method) {
         case 'initialize':
-            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.4.4' } });
+            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.5.0' } });
         case 'ping': return ok({});
         case 'tools/list': return ok({ tools: TOOLS });
         case 'tools/call':

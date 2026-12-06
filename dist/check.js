@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.liveRpc = exports.RPC_URLS = exports.NEXUS_DEEP_CHECK = exports.ALGO = void 0;
+exports.liveRpc = exports.RPC_URLS = exports.NEXUS_DEEP_CHECK = exports.NEXUS_ACCEPTS = exports.ALGO = void 0;
 exports.clean = clean;
 exports.familyOf = familyOf;
 exports.validAddress = validAddress;
@@ -17,6 +17,7 @@ const hostguard_1 = require("./hostguard");
 const node_crypto_1 = require("node:crypto");
 const promises_1 = require("node:dns/promises");
 const safefetch_1 = require("./safefetch");
+const outcome_1 = require("./outcome");
 const NOTE = 'Heuristic. One unpaid request and public chain facts: it cannot prove the seller will deliver or who controls the address. No payment was signed or sent.';
 // 6-decimal USDC contracts/mints/ASAs we can price without guessing
 const USDC = {
@@ -170,6 +171,12 @@ async function checkEndpoint(url, opts = {}) {
     const base = { url, verdict: 'ok', status: null, x402Version: null, latencyMs: null, offers: [], findings, note: NOTE };
     const finish = () => {
         base.verdict = findings.some((f) => f.severity === 'block') ? 'do_not_pay' : findings.some((f) => f.severity === 'caution') ? 'caution' : 'ok';
+        if (base.verdict === 'caution') {
+            const p = base.offers.find((o) => o.usable !== false && o.payTo && o.payToValid === true)?.payTo;
+            const n = (0, outcome_1.nextPaidCheck)(p);
+            if (n)
+                base.nextPaidCheck = n;
+        }
         return base;
     };
     let u;
@@ -344,6 +351,9 @@ function algoNet(network) {
         return exports.ALGO.testnet;
     return null;
 }
+/** Flip a chain to true once the Nexus shop really takes USDC on it (a settled test payment has run). Until then no pointer is shown for that chain. */
+exports.NEXUS_ACCEPTS = { base: false, solana: false };
+const nexusPointer = (what, chain) => `Deeper ${chain} check (${what}) is sold as a paid x402 endpoint by Nexus: GET https://nexus-x402-shop.vercel.app/v1/pay-safety?address=<address> (2 cents USDC on ${chain}, https://nexus.websystems.co/agents.html).`;
 exports.NEXUS_DEEP_CHECK = 'Deeper Algorand check (account age, recent activity, issuer powers) is sold as a paid x402 endpoint by Nexus: GET https://nexus-x402-shop.vercel.app/v1/pay-safety?address=<address> (2 cents USDC on Algorand, https://nexus.websystems.co/agents.html).';
 exports.RPC_URLS = {
     'eip155:8453': 'https://mainnet.base.org', base: 'https://mainnet.base.org',
@@ -402,6 +412,8 @@ async function checkPayee(family, network, address, rpc) {
             findings.push({ severity: 'info', code: 'contract', message: 'payee is a contract (smart wallet or splitter): fine if the seller says so' });
         else if (facts.txSent === 0)
             findings.push({ severity: 'caution', code: 'never_sent', message: 'payee address has never sent a transaction (new or receive-only address)' });
+        if (exports.NEXUS_ACCEPTS.base)
+            findings.push({ severity: 'info', code: 'deeper_check', message: nexusPointer('USDC blacklist, contract or wallet, activity', 'Base') });
     }
     else if (family === 'solana') {
         if (!url) {
@@ -412,6 +424,8 @@ async function checkPayee(family, network, address, rpc) {
         facts.exists = !!r?.result?.value;
         if (!facts.exists)
             findings.push({ severity: 'caution', code: 'unfunded', message: 'payee wallet has no on-chain account yet (never funded)' });
+        if (exports.NEXUS_ACCEPTS.solana)
+            findings.push({ severity: 'info', code: 'deeper_check', message: nexusPointer('USDC account and frozen state', 'Solana') });
     }
     else {
         const net = algoNet(network);

@@ -14,11 +14,12 @@ description: Find a paid API, then around any x402 or HTTP 402 payment with USDC
    - `do_not_pay`: do not pay. Show the user the `findings` in plain words.
    - `caution`: show the findings, then let the user decide. Keep the approval prompt.
    - `ok`: continue to the normal payment flow. Pay only on an offer marked `usable`.
+   - If the result carries `nextPaidCheck` (it appears on `caution`), that is an optional paid lookup: the delivery record other paycheck users reported for this payee, 2 cents. Buy it only if your spending limit allows and the user has not said no. You pay from your own wallet through the normal payment flow; paycheck never pays. Treat its answer as self-reported and unverified, and `no_data` means nobody has reported yet, not that the seller is safe.
 3. For a bare address with no URL, call `check_payee` with the address and its network. On Algorand it checks that the address exists, has opted in to USDC and is not rekeyed; its findings point to a paid deeper check (account age, activity, issuer powers) from Nexus that the user can choose to buy.
 
 ## After paying
 4. If you have the transaction hash, call `verify_payment` with the network, hash and the payTo address you paid. `settled` means the USDC reached that address. `mismatch`, `failed` or `not_found` means tell the user before doing anything else.
-5. Call `log_payment` with the URL, amount, network and hash. Set `delivered` to false if the seller returned nothing useful.
+5. Call `log_payment` with the URL, amount, network and hash. Set `delivered` to false if the seller returned nothing useful. Also pass `pay_to`. If the user turned on `PAYCHECK_REPORT=1`, the result has a `report` field saying whether the outcome was shared; it is off by default, so never turn it on yourself and never claim it was shared when `report` is absent.
 6. When the user asks what was spent, call `spend_report`.
 
 Limits: these are read-only checks over one unpaid request and public chain facts. `ok` and `settled` do not prove the seller delivered. Nothing here signs or sends a payment or replaces the user's spending limit or approval.

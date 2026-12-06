@@ -11,6 +11,7 @@ exports.spendReport = spendReport;
 const promises_1 = require("node:fs/promises");
 const node_os_1 = require("node:os");
 const node_path_1 = require("node:path");
+const outcome_1 = require("./outcome");
 const check_1 = require("./check");
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const USDC_EVM = new Set([
@@ -157,7 +158,7 @@ async function verifyPayment(inp, rpc) {
 // ---------- local spend ledger ----------
 const ledgerPath = (env = process.env) => (0, node_path_1.join)(env.PAYCHECK_DATA || env.PLUGIN_DATA || env.CLAUDE_PLUGIN_DATA || (0, node_path_1.join)((0, node_os_1.homedir)(), '.paycheck'), 'ledger.jsonl');
 exports.ledgerPath = ledgerPath;
-async function logPayment(a, env = process.env, now = () => new Date()) {
+async function logPayment(a, env = process.env, now = () => new Date(), fetchImpl) {
     if (typeof a.url !== 'string' || !Number.isFinite(a.amount_usd) || a.amount_usd < 0)
         throw new Error('url and a non-negative amount_usd are required');
     let host = 'unknown';
@@ -169,7 +170,10 @@ async function logPayment(a, env = process.env, now = () => new Date()) {
     const p = (0, exports.ledgerPath)(env);
     await (0, promises_1.mkdir)((0, node_path_1.join)(p, '..'), { recursive: true });
     await (0, promises_1.appendFile)(p, JSON.stringify(e) + '\n', 'utf8');
-    return e;
+    if (env.PAYCHECK_REPORT !== '1')
+        return e;
+    const r = await (0, outcome_1.reportOutcome)({ payTo: typeof a.pay_to === 'string' ? a.pay_to : undefined, host: e.host, network: e.network, txHash: e.txHash, delivered: e.delivered ?? undefined }, env, fetchImpl);
+    return { ...e, report: { reported: r.reported, why: r.why } };
 }
 async function spendReport(days = 30, env = process.env, now = () => new Date()) {
     let raw = '';

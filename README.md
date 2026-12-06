@@ -4,6 +4,8 @@ An MCP server that checks an x402 (HTTP 402) endpoint before your agent pays it.
 
 ## Install
 
+With npm (once published): `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx", "args": ["-y", "paycheck-mcp"] }`.
+
 Needs Node 18 or newer. Clone this repo, then point your agent at `dist/server.js`. It is one file with no dependencies.
 
 Any MCP client (Cursor, Windsurf, Claude Desktop, Codex and most others take this shape):
@@ -57,13 +59,17 @@ Algorand USDC (asset 31566704) is supported end to end using the free public Alg
 
 ## What leaves your machine
 
-No account, no key, no telemetry, no analytics. Requests go only to:
+No account, no key, no telemetry, no analytics. Nothing is shared with Nexus unless you set `PAYCHECK_REPORT=1` (below). Requests go only to:
 
 - the endpoint URL you ask it to check (one unpaid GET, sometimes one unpaid POST with an empty body; redirects are not followed)
 - public chain RPCs and the public Algorand indexer, with the address or transaction hash you ask about (mainnet.base.org, sepolia.base.org, api.mainnet-beta.solana.com, api.devnet.solana.com, mainnet-idx.algonode.cloud, testnet-idx.algonode.cloud)
 - api.nohumans.directory, with your search text, only when you call `find_paid_api`
 
-The spend ledger stays in a local file. Private, loopback and internal addresses are refused, including names that resolve to them.
+The spend ledger stays in a local file.
+
+### Optional: share delivery outcomes (off by default)
+
+Set `PAYCHECK_REPORT=1` and each `log_payment` call that has a transaction hash, a `pay_to` and a `delivered` value also sends one small report to the Nexus shop (nexus-x402-shop.vercel.app): payee address, seller host, network, transaction hash and delivered yes or no. No amount, no URL path or query, no key, no install id. The shop checks on chain that USDC really went to that payee in that transaction, and counts reporters by the paying wallet it reads there. The result feeds a delivery record per payee that the shop sells as a 2-cent lookup. Leave the variable unset and nothing is ever sent. `PAYCHECK_REPORT_URL` changes the target. Private, loopback and internal addresses are refused, including names that resolve to them.
 
 ## Limits
 

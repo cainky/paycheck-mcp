@@ -1,0 +1,20 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.cainky/paycheck-mcp",
+  "description": "Check an x402 seller before your agent pays, verify the USDC arrived after. Read-only, never pays.",
+  "repository": {
+    "url": "https://github.com/cainky/paycheck-mcp",
+    "source": "github"
+  },
+  "version": "0.5.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "paycheck-mcp",
+      "version": "0.5.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
