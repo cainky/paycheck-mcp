@@ -38,7 +38,7 @@ Start a new session after adding it. The `skills/check-before-you-pay/SKILL.md` 
 ## Tools
 
 Finding a seller:
-- `find_paid_api(query, max_price_usd?, chain?, limit?)` searches the free public nohumans.directory for paid x402 APIs that match a job, then probes the best matches live (no payment) and ranks them: `ok` before `caution`, directory paid-delivery evidence first, then price. Candidates marked `do_not_pay` are dropped. Needs internet access to that directory; its text is cleaned before it reaches the agent.
+- `find_paid_api(query, max_price_usd?, chain?, limit?, include_seller_text?)` searches the free public nohumans.directory for paid x402 APIs that match a job, then probes the best matches live (no payment) and ranks them: `ok` before `caution`, directory paid-delivery evidence first, then price. Candidates marked `do_not_pay` are dropped. Needs internet access to that directory; sellers' own descriptions are left out unless asked for (see Limits).
 
 Before paying:
 - `check_x402_endpoint(url, max_price_usd?, expected_pay_to?)` returns `ok`, `caution` or `do_not_pay`, with each offer's dollar price and plain-language findings: invalid payTo address, price over your limit, payTo different from the one the seller published, redirect, free endpoint, challenge issued for another host.
@@ -74,6 +74,8 @@ Since 0.5.2 paycheck sends no delivery reports. The Nexus delivery record now co
 ## Limits
 
 An `ok` is a heuristic over one unpaid request and public chain facts. It does not prove the seller will deliver, and it does not replace your spending limit or approval prompt.
+
+Seller and directory text is untrusted, so by design it does not reach your agent. Strings from a 402 challenge are cut down to address-like characters. `find_paid_api` returns only fields paycheck computes: a name built from the URL, the words of your own query each listing matched, price, chains and the live verdict. Sellers' own descriptions come back only with `include_seller_text: true`, with links, markup and hidden characters removed and instruction-like text replaced. Agents should decide from the verdict, price, chains and URL.
 
 Hostnames are resolved first and refused if any answer is private. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.
 

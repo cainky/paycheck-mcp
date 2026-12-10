@@ -330,7 +330,7 @@ async function checkEndpoint(url, opts = {}) {
                 }
             }
             catch (e) {
-                add('info', 'payee_lookup_failed', `${o.network}: payee lookup failed (${String(e?.message || e).slice(0, 60)})`);
+                add('info', 'payee_lookup_failed', `${clean(o.network)}: payee lookup failed (${clean(e?.message || e, 60)})`);
             }
         }
     }
@@ -366,7 +366,7 @@ const liveRpc = (fetchImpl = fetch) => ({
         const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
         if (!r.ok)
             throw new Error(`rpc ${r.status}`);
-        return r.json();
+        return JSON.parse(await readCapped(r, 1_000_000));
     },
     get: async (url) => {
         const r = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
@@ -374,7 +374,7 @@ const liveRpc = (fetchImpl = fetch) => ({
             return null;
         if (!r.ok)
             throw new Error(`rpc ${r.status}`);
-        return r.json();
+        return JSON.parse(await readCapped(r, 1_000_000));
     },
 });
 exports.liveRpc = liveRpc;
