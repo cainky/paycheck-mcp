@@ -1,10 +1,12 @@
 # paycheck
 
+[![paycheck MCP server](https://glama.ai/mcp/servers/cainky/paycheck-mcp/badges/score.svg)](https://glama.ai/mcp/servers/cainky/paycheck-mcp)
+
 An MCP server that checks an x402 (HTTP 402) endpoint before your agent pays it. It works with any agent that can run an MCP server: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Hermes, OpenClaw and others. Read-only: it makes one unpaid request and optional public RPC lookups. It never signs or sends a payment. No API key.
 
 ## Install
 
-With npm (once published): `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx", "args": ["-y", "paycheck-mcp"] }`.
+With npm: `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx", "args": ["-y", "paycheck-mcp"] }`.
 
 Needs Node 18 or newer. Clone this repo, then point your agent at `dist/server.js`. It is one file with no dependencies.
 
@@ -34,6 +36,10 @@ hermes plugins enable paycheck
 ```
 
 Start a new session after adding it. The `skills/check-before-you-pay/SKILL.md` file tells the agent when to use each tool; agents that read skills pick it up, and for the rest the tool descriptions say the same thing.
+
+## Try it on Glama
+
+The [Glama listing](https://glama.ai/mcp/servers/cainky/paycheck-mcp) lets you browse the tools and their quality score, and test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector) before installing it.
 
 ## Tools
 
