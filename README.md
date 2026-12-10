@@ -2,20 +2,20 @@
 
 [![paycheck MCP server](https://glama.ai/mcp/servers/cainky/paycheck-mcp/badges/score.svg)](https://glama.ai/mcp/servers/cainky/paycheck-mcp)
 
-An MCP server that checks an x402 (HTTP 402) endpoint before your agent pays it. It works with any agent that can run an MCP server: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Hermes, OpenClaw and others. Read-only: it makes one unpaid request and optional public RPC lookups. It never signs or sends a payment. No API key.
+An MCP server that checks an x402 (HTTP 402) endpoint before your agent pays it. It works with any agent that can run an MCP server: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Hermes, OpenClaw and others. Read-only: it makes unpaid requests and public chain lookups. It never signs or sends a payment. No API key, no account.
 
 ## Install
 
 With npm: `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx", "args": ["-y", "paycheck-mcp"] }`.
 
-Needs Node 18 or newer. Clone this repo, then point your agent at `dist/server.js`. It is one file with no dependencies.
+Needs Node 18 or newer. No npm dependencies. To run from a clone instead, point your agent at `dist/server.js`.
 
 Any MCP client (Cursor, Windsurf, Claude Desktop, Codex and most others take this shape):
 
 ```json
 {
   "mcpServers": {
-    "paycheck": { "command": "node", "args": ["/path/to/paycheck/dist/server.js"] }
+    "paycheck": { "command": "npx", "args": ["-y", "paycheck-mcp"] }
   }
 }
 ```
@@ -23,15 +23,13 @@ Any MCP client (Cursor, Windsurf, Claude Desktop, Codex and most others take thi
 Claude Code:
 
 ```
-claude mcp add paycheck -- node /path/to/paycheck/dist/server.js
+claude mcp add paycheck -- npx -y paycheck-mcp
 ```
-
-This repo is also a Claude Code plugin (`.claude-plugin/`, `.mcp.json`, `skills/`).
 
 Hermes:
 
 ```
-hermes plugins install <owner>/paycheck-mcp
+hermes plugins install cainky/paycheck-mcp
 hermes plugins enable paycheck
 ```
 
@@ -48,16 +46,16 @@ Finding a seller:
 
 Before paying:
 - `check_x402_endpoint(url, max_price_usd?, expected_pay_to?)` returns `ok`, `caution` or `do_not_pay`, with each offer's dollar price and plain-language findings: invalid payTo address, price over your limit, payTo different from the one the seller published, redirect, free endpoint, challenge issued for another host.
-- `check_payee(address, network)` returns whether the address is valid for its chain and, on Base and Solana, whether it is funded and has ever sent a transaction. On Algorand it checks the account exists, has opted in to USDC (a transfer fails without that) and is not rekeyed or frozen.
+- `check_payee(address, network)` returns whether the address is valid for its chain. On Base it also reports whether it is a contract and whether it has ever sent a transaction; on Solana, whether the account exists; on Algorand, that the account exists, has opted in to USDC (a transfer fails without that) and is not rekeyed or frozen.
 
 After paying:
-- `verify_payment(network, tx_hash, pay_to, min_amount_usd?)` looks the transaction up on Base/EVM, Solana or Algorand and returns `settled`, `not_found`, `failed` or `mismatch` (money went to a different address, or less than expected).
+- `verify_payment(network, tx_hash, pay_to, min_amount_usd?)` looks the transaction up on Base, Solana or Algorand and returns `settled`, `not_found`, `failed`, `mismatch` (money went to a different address, or less than expected), `invalid` (malformed hash or address) or `unsupported` (a chain it cannot look up). Only `settled` means the money arrived.
 - `log_payment(url, amount_usd, network?, tx_hash?, delivered?, note?)` appends to a ledger file on your machine (query strings are not stored).
 - `spend_report(days?)` totals what the agent paid, by seller, and how much went to requests marked not delivered.
 
-Many paid APIs only answer POST. When a plain GET shows no price (404, 405, 403 or an unreadable 402), `check_x402_endpoint` sends one unpaid POST with an empty `{}` body and reports it as `probed_with_post`. A real x402 seller answers that with a 402 before running anything; if it does not, the GET result stands.
+Many paid APIs only answer POST. When a plain GET shows no price (400, 403, 404, 405, 415, 422 or an unreadable 402), `check_x402_endpoint` sends one unpaid POST with an empty `{}` body and reports it as `probed_with_post`. A real x402 seller answers that with a 402 before running anything; if it does not, the GET result stands.
 
-Works with the challenges sellers already publish (v2 `PAYMENT-REQUIRED` header or v1/v2 JSON body) on Base and other EVM chains, Solana and Algorand.
+Reads the challenges sellers already publish (v2 `PAYMENT-REQUIRED` header or v1/v2 JSON body). Chain lookups (`check_payee`, `verify_payment`) cover Base, Base Sepolia, Solana (mainnet and devnet) and Algorand (mainnet and testnet); offers on other EVM chains are read and priced but not looked up on-chain.
 
 ## Algorand
 
@@ -65,21 +63,24 @@ Algorand USDC (asset 31566704) is supported end to end using the free public Alg
 
 ## What leaves your machine
 
-No account, no key, no telemetry, no analytics. Nothing is sent to Nexus except your search text when you call `find_paid_api`. Requests go only to:
+No account, no key, no telemetry, no analytics. Nothing is sent to Nexus except your search text and price limit when you call `find_paid_api`. paycheck itself contacts only:
 
 - the endpoint URL you ask it to check (one unpaid GET, sometimes one unpaid POST with an empty body; redirects are not followed)
+- in `find_paid_api`, up to 8 candidate seller endpoints from the search results, probed the same way, unpaid
 - public chain RPCs and the public Algorand indexer, with the address or transaction hash you ask about (mainnet.base.org, sepolia.base.org, api.mainnet-beta.solana.com, api.devnet.solana.com, mainnet-idx.algonode.cloud, testnet-idx.algonode.cloud)
-- api.nohumans.directory and the Nexus market (nexus.websystems.co/v1/paywalls), with your search text, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
+- api.nohumans.directory and the Nexus market (nexus.websystems.co/v1/paywalls), with your search text and price limit, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
+
+When nothing passes, `find_paid_api` suggests the agent send the task as a wish to www.websystems.co, and tells it to ask you first. paycheck does not send it; your agent would.
 
 The spend ledger stays in a local file.
 
 ### Delivery outcomes
 
-Since 0.5.2 paycheck sends no delivery reports. The Nexus delivery record now counts only reports signed by the wallet that paid, and paycheck never holds keys. `PAYCHECK_REPORT=1` now only explains this in `log_payment`'s `report` field.
+paycheck sends no delivery reports, and since 0.6.1 it has no code that could. `PAYCHECK_REPORT=1` only adds a note to `log_payment`'s answer explaining that.
 
 ## Limits
 
-An `ok` is a heuristic over one unpaid request and public chain facts. It does not prove the seller will deliver, and it does not replace your spending limit or approval prompt.
+An `ok` is a heuristic over unpaid requests and public chain facts. It does not prove the seller will deliver, and it does not replace your spending limit or approval prompt.
 
 Seller and directory text is untrusted, so by design it does not reach your agent. Strings from a 402 challenge are cut down to address-like characters. `find_paid_api` returns only fields paycheck computes: a name built from the URL, the words of your own query each listing matched, price, chains and the live verdict. Sellers' own descriptions come back only with `include_seller_text: true`, with links, markup and hidden characters removed and instruction-like text replaced. Agents should decide from the verdict, price, chains and URL.
 
@@ -87,7 +88,7 @@ Hostnames are resolved first and refused if any answer is private. To probe a lo
 
 The ledger is written to `~/.paycheck/ledger.jsonl`, or to the folder named by `PAYCHECK_DATA` (Hermes and Claude Code plugin data folders are used automatically). Public RPC endpoints rate-limit; if a lookup fails with a 429, try again in a minute.
 
-Other settings: `PAYCHECK_MAX_USD` (default 1), `PAYCHECK_NO_RPC=1` to skip chain lookups.
+Other settings: `PAYCHECK_MAX_USD` (default 1), the price limit when the agent does not pass `max_price_usd`; `PAYCHECK_NO_RPC=1` skips payee lookups in `check_x402_endpoint` and `check_payee` (`verify_payment` always queries the chain, since that is its job).
 
 ## License
 

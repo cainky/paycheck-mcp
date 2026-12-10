@@ -216,7 +216,7 @@ async function checkEndpoint(url, opts = {}) {
     let res;
     let text = '';
     try {
-        res = await f(url, { method: 'GET', redirect: 'manual', signal: ac.signal, headers: { accept: 'application/json', 'user-agent': 'paycheck/0.1 (unpaid probe)' } });
+        res = await f(url, { method: 'GET', redirect: 'manual', signal: ac.signal, headers: { accept: 'application/json', 'user-agent': 'paycheck/0.6 (unpaid probe)' } });
         text = await readCapped(res, 65536);
     }
     catch (e) {
@@ -235,7 +235,7 @@ async function checkEndpoint(url, opts = {}) {
         const ac2 = new AbortController();
         const timer2 = setTimeout(() => ac2.abort(), opts.timeoutMs ?? 8000);
         try {
-            const r2 = await f(url, { method: 'POST', redirect: 'manual', signal: ac2.signal, body: '{}', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'paycheck/0.1 (unpaid probe)' } });
+            const r2 = await f(url, { method: 'POST', redirect: 'manual', signal: ac2.signal, body: '{}', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'paycheck/0.6 (unpaid probe)' } });
             const t2 = await readCapped(r2, 65536);
             if (r2.status === 402 && parseChallenge(r2.headers, t2).offers.length > 0) {
                 res = r2;

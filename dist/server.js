@@ -26,7 +26,7 @@ const TOOLS = [
     },
     {
         name: 'check_payee',
-        description: 'Read-only facts about a payee address before sending stablecoins: valid format for the chain, and on Base / Solana whether it is funded and has ever sent a transaction. Heuristic only.',
+        description: 'Read-only facts about a payee address before sending stablecoins: valid format for the chain; on Base whether it is a contract and has ever sent a transaction; on Solana whether the account exists; on Algorand whether it exists, has opted in to USDC, is not frozen and is not rekeyed. Heuristic only.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -53,7 +53,7 @@ const TOOLS = [
     },
     {
         name: 'verify_payment',
-        description: 'Run AFTER paying. Looks up the transaction on Base/EVM or Solana and says whether USDC really reached the address the seller asked for, and how much. Verdict settled | not_found | failed | mismatch. Read-only.',
+        description: 'Run AFTER paying. Looks up the transaction on Base, Solana or Algorand and says whether USDC really reached the address the seller asked for, and how much. Verdict settled | not_found | failed | mismatch | invalid | unsupported; only settled means the money arrived. Read-only.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -71,7 +71,7 @@ const TOOLS = [
         inputSchema: {
             type: 'object',
             properties: {
-                url: { type: 'string' }, amount_usd: { type: 'number' }, network: { type: 'string' }, tx_hash: { type: 'string' }, pay_to: { type: 'string', description: 'The payTo address you paid. Only used if the user turned on outcome reporting.' },
+                url: { type: 'string' }, amount_usd: { type: 'number' }, network: { type: 'string' }, tx_hash: { type: 'string' },
                 delivered: { type: 'boolean', description: 'true if the response was usable, false if not' }, note: { type: 'string' },
             },
             required: ['url', 'amount_usd'],
@@ -83,13 +83,15 @@ const TOOLS = [
         inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'Look-back window, default 30' } } },
     },
 ];
+/** PAYCHECK_MAX_USD, default 1. A value that is not a positive number falls back to 1 instead of silently turning the limit off. */
+const envMax = (env) => { const n = Number(env.PAYCHECK_MAX_USD); return Number.isFinite(n) && n > 0 ? n : 1; };
 async function callTool(name, args, env = process.env) {
     const rpc = env.PAYCHECK_NO_RPC === '1' ? undefined : (0, check_1.liveRpc)();
     if (name === 'check_x402_endpoint') {
         if (typeof args?.url !== 'string')
             throw new Error('url is required');
         return (0, check_1.checkEndpoint)(args.url, {
-            maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : env.PAYCHECK_MAX_USD ? Number(env.PAYCHECK_MAX_USD) : 1,
+            maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : envMax(env),
             expectedPayTo: typeof args.expected_pay_to === 'string' ? args.expected_pay_to : undefined,
             allowLocal: env.PAYCHECK_ALLOW_LOCAL === '1', rpc,
         });
@@ -102,7 +104,7 @@ async function callTool(name, args, env = process.env) {
     if (name === 'find_paid_api') {
         if (typeof args?.query !== 'string' || !args.query.trim())
             throw new Error('query is required');
-        return (0, discover_1.findPaidApi)({ query: args.query, maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : undefined, chain: typeof args.chain === 'string' ? args.chain : undefined, limit: typeof args.limit === 'number' ? args.limit : undefined, includeSellerText: args.include_seller_text === true }, { noNexus: env.PAYCHECK_NO_NEXUS_SEARCH === '1' });
+        return (0, discover_1.findPaidApi)({ query: args.query, maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : (env.PAYCHECK_MAX_USD ? envMax(env) : undefined), chain: typeof args.chain === 'string' ? args.chain : undefined, limit: typeof args.limit === 'number' ? args.limit : undefined, includeSellerText: args.include_seller_text === true }, { noNexus: env.PAYCHECK_NO_NEXUS_SEARCH === '1' });
     }
     if (name === 'verify_payment') {
         if (typeof args?.network !== 'string' || typeof args?.tx_hash !== 'string' || typeof args?.pay_to !== 'string')
@@ -125,7 +127,7 @@ async function handle(msg, env) {
         return null; // notification
     switch (msg.method) {
         case 'initialize':
-            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.6.0' } });
+            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.6.1' } });
         case 'ping': return ok({});
         case 'tools/list': return ok({ tools: TOOLS });
         case 'tools/call':

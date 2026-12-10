@@ -172,7 +172,7 @@ async function logPayment(a, env = process.env, now = () => new Date(), fetchImp
     await (0, promises_1.appendFile)(p, JSON.stringify(e) + '\n', 'utf8');
     if (env.PAYCHECK_REPORT !== '1')
         return e;
-    const r = await (0, outcome_1.reportOutcome)({ payTo: typeof a.pay_to === 'string' ? a.pay_to : undefined, host: e.host, network: e.network, txHash: e.txHash, delivered: e.delivered ?? undefined }, env, fetchImpl);
+    const r = await (0, outcome_1.reportOutcome)({ payTo: typeof a.pay_to === 'string' ? a.pay_to : undefined, host: e.host, network: e.network, txHash: e.txHash, delivered: e.delivered ?? undefined }, env);
     return { ...e, report: { reported: r.reported, why: r.why } };
 }
 async function spendReport(days = 30, env = process.env, now = () => new Date()) {
