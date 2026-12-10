@@ -38,7 +38,7 @@ Start a new session after adding it. The `skills/check-before-you-pay/SKILL.md` 
 ## Tools
 
 Finding a seller:
-- `find_paid_api(query, max_price_usd?, chain?, limit?, include_seller_text?)` searches the free public nohumans.directory for paid x402 APIs that match a job, then probes the best matches live (no payment) and ranks them: `ok` before `caution`, directory paid-delivery evidence first, then price. Candidates marked `do_not_pay` are dropped. Needs internet access to that directory; sellers' own descriptions are left out unless asked for (see Limits).
+- `find_paid_api(query, max_price_usd?, chain?, limit?, include_seller_text?)` searches the free public nohumans.directory for paid x402 APIs that match a job, then probes the best matches live (no payment) and ranks them: `ok` before `caution`, directory paid-delivery evidence first, then price. Candidates marked `do_not_pay` are dropped. Needs internet access to that directory; sellers' own descriptions are left out unless asked for (see Limits). Since 0.6.0 each result's `name` is built from its URL and `summary` is gone; the seller's own name and description come back as `sellerText` only with `include_seller_text: true`.
 
 Before paying:
 - `check_x402_endpoint(url, max_price_usd?, expected_pay_to?)` returns `ok`, `caution` or `do_not_pay`, with each offer's dollar price and plain-language findings: invalid payTo address, price over your limit, payTo different from the one the seller published, redirect, free endpoint, challenge issued for another host.

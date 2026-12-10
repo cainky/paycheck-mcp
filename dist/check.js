@@ -330,7 +330,7 @@ async function checkEndpoint(url, opts = {}) {
                 }
             }
             catch (e) {
-                add('info', 'payee_lookup_failed', `${clean(o.network)}: payee lookup failed (${clean(e?.message || e, 60)})`);
+                add('info', 'payee_lookup_failed', `${clean(o.network)}: payee lookup failed (${String(e?.message || e).replace(/[^A-Za-z0-9:._\/=+@\- ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)})`);
             }
         }
     }
