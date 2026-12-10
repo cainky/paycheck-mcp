@@ -20,12 +20,43 @@ const USDC_EVM = new Set([
 ]);
 const USDC_SOL = new Set(['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU']);
 const NOTE = 'Read-only chain lookup. "settled" means a confirmed USDC transfer to that address of at least that amount is in the transaction; it does not prove the seller delivered the goods.';
+// Compare USDC in integer base units, never rounded UI balances or floating deltas.
+function baseUnits(value, bits = 64) {
+    if (typeof value === 'number' && (!Number.isSafeInteger(value) || value < 0))
+        throw new Error('invalid token amount');
+    if (!['string', 'number'].includes(typeof value) || !/^\d{1,78}$/.test(String(value)))
+        throw new Error('invalid token amount');
+    const n = BigInt(value);
+    if (n > (1n << BigInt(bits)) - 1n)
+        throw new Error('token amount out of range');
+    return n;
+}
+function minimumUnits(value) {
+    const [coefficient, exponent = '0'] = value.toString().split('e');
+    const fractionalDigits = (coefficient.split('.')[1] || '').length;
+    const n = BigInt(coefficient.replace('.', ''));
+    const scale = 6 + Number(exponent) - fractionalDigits;
+    if (scale >= 0)
+        return n * 10n ** BigInt(scale);
+    const divisor = 10n ** BigInt(-scale);
+    return (n + divisor - 1n) / divisor;
+}
 async function verifyPayment(inp, rpc) {
     const network = (0, check_1.clean)(inp.network);
     const txHash = (0, check_1.clean)(inp.txHash, 128);
     const findings = [];
     const facts = {};
     const done = (verdict) => ({ network, txHash, verdict, facts, findings, note: NOTE });
+    const malformed = () => {
+        findings.push({ severity: 'caution', code: 'malformed_rpc', message: 'RPC returned invalid transfer data; payment could not be verified' });
+        return done('invalid');
+    };
+    const min = inp.minAmountUsd === undefined ? 0 : inp.minAmountUsd;
+    if (typeof min !== 'number' || !Number.isFinite(min) || min < 0) {
+        findings.push({ severity: 'block', code: 'bad_minimum', message: 'minAmountUsd must be a finite non-negative number' });
+        return done('invalid');
+    }
+    const minUnits = minimumUnits(min);
     const fam = (0, check_1.familyOf)(network);
     if (fam !== 'evm' && fam !== 'solana' && fam !== 'algorand') {
         findings.push({ severity: 'info', code: 'unsupported', message: 'only EVM chains, Solana and Algorand can be verified here' });
@@ -40,7 +71,6 @@ async function verifyPayment(inp, rpc) {
         findings.push({ severity: 'info', code: 'no_rpc', message: 'no public RPC configured for this network' });
         return done('unsupported');
     }
-    const min = typeof inp.minAmountUsd === 'number' ? inp.minAmountUsd : 0;
     if (fam === 'evm') {
         if (!/^0x[0-9a-fA-F]{64}$/.test(inp.txHash)) {
             findings.push({ severity: 'block', code: 'bad_tx', message: 'not a 0x transaction hash (66 characters)' });
@@ -53,29 +83,39 @@ async function verifyPayment(inp, rpc) {
             return done('not_found');
         }
         const bn = parseInt(rc.blockNumber, 16);
+        const headNumber = parseInt(head, 16);
+        if (!/^0x[0-9a-f]+$/i.test(rc.blockNumber) || !/^0x[0-9a-f]+$/i.test(head)
+            || !Number.isSafeInteger(bn) || bn < 1 || !Number.isSafeInteger(headNumber) || headNumber < bn)
+            return malformed();
         facts.blockNumber = bn;
-        facts.confirmations = Math.max(0, parseInt(head, 16) - bn);
+        facts.confirmations = headNumber - bn;
         if (rc.status !== '0x1') {
             findings.push({ severity: 'block', code: 'reverted', message: 'transaction was mined but failed: no money moved' });
             return done('failed');
         }
         const want = inp.payTo.toLowerCase().replace(/^0x/, '');
-        let best = 0;
+        let bestUnits = 0n;
         let seen = 0;
         for (const l of rc.logs || []) {
             if (!USDC_EVM.has(String(l.address).toLowerCase()) || l.topics?.[0] !== TRANSFER || l.topics.length < 3)
                 continue;
             seen++;
-            if (String(l.topics[2]).toLowerCase().slice(-40) === want)
-                best = Math.max(best, Number(BigInt(l.data)) / 1e6);
+            if (String(l.topics[2]).toLowerCase().slice(-40) === want) {
+                if (typeof l.data !== 'string' || !/^0x[0-9a-f]{1,64}$/i.test(l.data))
+                    return malformed();
+                const units = BigInt(l.data);
+                if (units > bestUnits)
+                    bestUnits = units;
+            }
         }
+        const best = Number(bestUnits) / 1e6;
         facts.usdcTransfersInTx = seen;
         facts.usdToPayTo = best;
         if (best === 0) {
             findings.push({ severity: 'block', code: 'wrong_payee', message: seen ? 'USDC moved in this transaction, but not to the address the seller asked for' : 'no USDC transfer found in this transaction' });
             return done('mismatch');
         }
-        if (best < min) {
+        if (bestUnits < minUnits) {
             findings.push({ severity: 'block', code: 'underpaid', message: `payee received $${best}, less than the $${min} expected` });
             return done('mismatch');
         }
@@ -98,7 +138,9 @@ async function verifyPayment(inp, rpc) {
             findings.push({ severity: 'caution', code: 'not_found', message: 'transaction not found on this network (not confirmed yet, or wrong network)' });
             return done('not_found');
         }
-        if (!(Number(t['confirmed-round']) > 0)) {
+        if (!Number.isSafeInteger(t['confirmed-round']) || t['confirmed-round'] < 0)
+            return malformed();
+        if (t['confirmed-round'] === 0) {
             findings.push({ severity: 'caution', code: 'not_found', message: 'transaction is not confirmed yet' });
             return done('not_found');
         }
@@ -112,13 +154,19 @@ async function verifyPayment(inp, rpc) {
         if (at['close-to']) {
             findings.push({ severity: 'caution', code: 'close_to', message: 'transfer closes the sender out to another address' });
         }
-        const usd = at.receiver === inp.payTo ? Number(at.amount) / 1e6 : 0;
+        let units;
+        try {
+            units = at.receiver === inp.payTo ? baseUnits(at.amount) : 0n;
+        } catch {
+            return malformed();
+        }
+        const usd = Number(units) / 1e6;
         facts.usdToPayTo = usd;
         if (usd === 0) {
             findings.push({ severity: 'block', code: 'wrong_payee', message: 'USDC in this transaction did not go to the address the seller asked for' });
             return done('mismatch');
         }
-        if (usd < min) {
+        if (units < minUnits) {
             findings.push({ severity: 'block', code: 'underpaid', message: `payee received $${usd}, less than the $${min} expected` });
             return done('mismatch');
         }
@@ -136,19 +184,39 @@ async function verifyPayment(inp, rpc) {
         findings.push({ severity: 'caution', code: 'not_found', message: 'transaction not found on this network (not confirmed yet, or wrong network)' });
         return done('not_found');
     }
-    if (tx.meta?.err) {
+    if (!tx.meta || !Object.hasOwn(tx.meta, 'err') || !Number.isSafeInteger(tx.slot) || tx.slot < 1)
+        return malformed();
+    if (tx.meta.err !== null) {
         findings.push({ severity: 'block', code: 'failed', message: 'transaction failed: no money moved' });
         return done('failed');
     }
-    const sum = (arr) => (arr || []).filter((b) => b.owner === inp.payTo && USDC_SOL.has(b.mint)).reduce((a, b) => a + Number(b.uiTokenAmount?.uiAmount ?? 0), 0);
-    const received = sum(tx.meta?.postTokenBalances) - sum(tx.meta?.preTokenBalances);
+    const sum = (arr) => {
+        if (!Array.isArray(arr))
+            throw new Error('missing token balances');
+        let units = 0n;
+        for (const b of arr) {
+            if (b?.owner !== inp.payTo || !USDC_SOL.has(b.mint))
+                continue;
+            if (b.uiTokenAmount?.decimals !== 6)
+                throw new Error('invalid USDC decimals');
+            units += baseUnits(b.uiTokenAmount.amount);
+        }
+        return units;
+    };
+    let receivedUnits;
+    try {
+        receivedUnits = sum(tx.meta?.postTokenBalances) - sum(tx.meta?.preTokenBalances);
+    } catch {
+        return malformed();
+    }
+    const received = Number(receivedUnits) / 1e6;
     facts.usdToPayTo = received;
     facts.slot = tx.slot;
     if (received <= 0) {
         findings.push({ severity: 'block', code: 'wrong_payee', message: 'no USDC increase for the address the seller asked for in this transaction' });
         return done('mismatch');
     }
-    if (received < min) {
+    if (receivedUnits < minUnits) {
         findings.push({ severity: 'block', code: 'underpaid', message: `payee received $${received}, less than the $${min} expected` });
         return done('mismatch');
     }

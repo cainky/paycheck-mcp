@@ -72,6 +72,8 @@ function privateV6(h) {
     if (!g)
         return true; // unparseable: refuse
     const v4of = (hi, lo) => privateV4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+    if (g.slice(0, 4).every((x) => x === 0) && g[4] === 0xffff && g[5] === 0)
+        return v4of(g[6], g[7]); // ::ffff:0:a.b.c.d (IPv4-translated)
     if (g.slice(0, 5).every((x) => x === 0)) {
         if (g[5] === 0xffff)
             return v4of(g[6], g[7]); // ::ffff:a.b.c.d (IPv4-mapped)
@@ -88,6 +90,8 @@ function privateV6(h) {
         return true; // fc00::/7 unique local
     if ((g[0] & 0xffc0) === 0xfe80)
         return true; // fe80::/10 link-local
+    if ((g[0] & 0xffc0) === 0xfec0)
+        return true; // fec0::/10 deprecated site-local, still unsafe to probe
     if ((g[0] & 0xff00) === 0xff00)
         return true; // multicast
     if (g[0] === 0x2001 && g[1] === 0xdb8)

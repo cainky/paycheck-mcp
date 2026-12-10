@@ -107,6 +107,9 @@ async function callTool(name, args, env = process.env) {
         return (0, discover_1.findPaidApi)({ query: args.query, maxPriceUsd: typeof args.max_price_usd === 'number' ? args.max_price_usd : (env.PAYCHECK_MAX_USD ? envMax(env) : undefined), chain: typeof args.chain === 'string' ? args.chain : undefined, limit: typeof args.limit === 'number' ? args.limit : undefined, includeSellerText: args.include_seller_text === true }, { noNexus: env.PAYCHECK_NO_NEXUS_SEARCH === '1' });
     }
     if (name === 'verify_payment') {
+        if (args?.min_amount_usd !== undefined && (typeof args.min_amount_usd !== 'number'
+            || !Number.isFinite(args.min_amount_usd) || args.min_amount_usd < 0))
+            throw new Error('min_amount_usd must be a finite non-negative number');
         if (typeof args?.network !== 'string' || typeof args?.tx_hash !== 'string' || typeof args?.pay_to !== 'string')
             throw new Error('network, tx_hash and pay_to are required');
         return (0, verify_1.verifyPayment)({ network: args.network, txHash: args.tx_hash, payTo: args.pay_to, minAmountUsd: typeof args.min_amount_usd === 'number' ? args.min_amount_usd : undefined }, (0, check_1.liveRpc)());

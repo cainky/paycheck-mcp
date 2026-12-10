@@ -82,6 +82,8 @@ paycheck sends no delivery reports, and since 0.6.1 it has no code that could. `
 
 An `ok` is a heuristic over unpaid requests and public chain facts. It does not prove the seller will deliver, and it does not replace your spending limit or approval prompt.
 
+Payment verification compares integer USDC units rather than rounded display balances. Invalid amounts or missing confirmation metadata cannot produce a `settled` verdict. This still trusts the public RPC/indexer response; it is not an independent cryptographic proof of the chain.
+
 Seller and directory text is untrusted, so by design it does not reach your agent. Strings from a 402 challenge are cut down to address-like characters. `find_paid_api` returns only fields paycheck computes: a name built from the URL, the words of your own query each listing matched, price, chains and the live verdict. Sellers' own descriptions come back only with `include_seller_text: true`, with links, markup and hidden characters removed and instruction-like text replaced. Agents should decide from the verdict, price, chains and URL.
 
 Hostnames are resolved first and refused if any answer is private. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.

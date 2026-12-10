@@ -1,6 +1,9 @@
 {
   "name": "paycheck-mcp",
   "version": "0.6.1",
+  "scripts": {
+    "test": "node --test"
+  },
   "description": "Read-only MCP server: check an x402 seller before your agent pays, verify the USDC arrived after, keep a spend ledger.",
   "bin": {
     "paycheck-mcp": "dist/server.js"
