@@ -1,5 +1,7 @@
 # paycheck
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-cainky-paycheck-mcp-d61bb362/badge.svg)](https://www.tensorblock.co/mcp/servers/github-cainky-paycheck-mcp-d61bb362)
+
 [![paycheck MCP server](https://glama.ai/mcp/servers/cainky/paycheck-mcp/badges/score.svg)](https://glama.ai/mcp/servers/cainky/paycheck-mcp)
 
 An MCP server that checks an x402 (HTTP 402) endpoint before your agent pays it. It works with any agent that can run an MCP server: Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Hermes, OpenClaw and others. Read-only: it makes unpaid requests and public chain lookups. It never signs or sends a payment. No API key, no account.
