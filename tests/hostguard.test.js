@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { privateHost } = require('../dist/hostguard');
 const { checkEndpoint } = require('../dist/check');
+const { safeFetch, guardedLookup } = require('../dist/safefetch');
 
 for (const host of ['fec0::1', '[fec0::1]', 'feff:ffff::1', '::ffff:0:127.0.0.1', '::ffff:0:a00:1', '::ffff:0:8.8.8.8']) {
     test(`refuse local IPv6 address: ${host}`, () => assert.equal(privateHost(host), true));
@@ -25,3 +26,25 @@ for (const address of ['fec0::1', '::ffff:0:127.0.0.1']) {
         });
     }
 }
+
+test('safeFetch refuses private IP literals before opening a socket', async () => {
+    await assert.rejects(safeFetch('http://127.0.0.1/'), /private address/);
+});
+
+test('connection-time DNS lookup rejects private answers', async () => {
+    const dns = require('node:dns');
+    const original = dns.lookup;
+    dns.lookup = (_host, _opts, callback) => callback(null, [
+        { address: '8.8.8.8', family: 4 },
+        { address: '10.0.0.8', family: 4 },
+    ]);
+    try {
+        await new Promise(resolve => guardedLookup('catalog.example', { all: true }, error => {
+            assert.equal(error.code, 'EBLOCKED');
+            resolve();
+        }));
+    }
+    finally {
+        dns.lookup = original;
+    }
+});

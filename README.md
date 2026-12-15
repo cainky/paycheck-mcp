@@ -91,7 +91,7 @@ No account, no key, no telemetry, no analytics. Nothing is sent to Nexus except 
 - public chain RPCs and the public Algorand indexer, with the address or transaction hash you ask about (mainnet.base.org, sepolia.base.org, api.mainnet-beta.solana.com, api.devnet.solana.com, mainnet-idx.algonode.cloud, testnet-idx.algonode.cloud)
 - api.nohumans.directory and the Nexus market (nexus.websystems.co/v1/paywalls), with your search text and price limit, only when you call `find_paid_api` (set `PAYCHECK_NO_NEXUS_SEARCH=1` to search the directory only)
 
-Catalog responses are capped at 1 MiB and catalog redirects are not followed. Candidate probes refuse private addresses, including when DNS changes between lookup and connection. Fixed chain RPC calls also do not follow redirects.
+Catalog responses are capped at 1 MiB. Catalog, candidate-probe, and chain RPC requests refuse private addresses at connection time and do not follow redirects.
 
 When nothing passes, `find_paid_api` suggests the agent send the task as a wish to www.websystems.co, and tells it to ask you first. paycheck does not send it; your agent would.
 

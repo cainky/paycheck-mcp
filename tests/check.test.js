@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { checkEndpoint, liveRpc } = require('../dist/check');
+const safeFetchModule = require('../dist/safefetch');
 
 const challenge = {
     x402Version: 2,
@@ -29,6 +30,25 @@ test('fixed chain RPC calls do not follow redirects', async () => {
     await assert.rejects(rpc.post('https://rpc.example/', {}), /rpc 302/);
     await assert.rejects(rpc.get('https://rpc.example/'), /rpc 302/);
     assert.deepEqual(requests.map(x => x.redirect), ['manual', 'manual']);
+});
+
+test('default chain RPC transport uses the guarded fetch', async () => {
+    const original = safeFetchModule.safeFetch;
+    const requests = [];
+    safeFetchModule.safeFetch = async (url, init) => {
+        requests.push({ url, init });
+        return new Response('{}');
+    };
+    try {
+        const rpc = liveRpc();
+        await rpc.post('https://rpc.example/', {});
+        await rpc.get('https://rpc.example/');
+    }
+    finally {
+        safeFetchModule.safeFetch = original;
+    }
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(x => x.init.redirect === 'manual'));
 });
 
 test('URL credentials and normalized private IPv4 literals are refused before fetch', async () => {

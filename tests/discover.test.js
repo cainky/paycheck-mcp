@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { findPaidApi } = require('../dist/discover');
+const safeFetchModule = require('../dist/safefetch');
 
 const manifest = { resources: [
     { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' },
@@ -47,6 +48,25 @@ test('catalog requests do not follow redirects and catalog JSON is size capped',
     );
     assert.ok(options.length >= 3);
     assert.ok(options.every(option => option.redirect === 'manual'));
+});
+
+test('default catalog transport uses the guarded fetch', async () => {
+    const original = safeFetchModule.safeFetch;
+    const requests = [];
+    safeFetchModule.safeFetch = async (url, init) => {
+        requests.push({ url, init });
+        return new Response(JSON.stringify(String(url).includes('.well-known/x402')
+            ? { resources: [] }
+            : { results: [] }));
+    };
+    try {
+        await findPaidApi({ query: 'USDC wallet' }, { check });
+    }
+    finally {
+        safeFetchModule.safeFetch = original;
+    }
+    assert.equal(requests.length, 3);
+    assert.ok(requests.every(x => x.init.redirect === 'manual'));
 });
 
 test('multiword first-party query needs two matching terms and respects price and chain filters', async () => {

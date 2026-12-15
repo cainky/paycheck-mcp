@@ -401,7 +401,7 @@ exports.RPC_URLS = {
     'solana:5eykt4usfv8p8njdtrepy1vzqkqzkvdp': 'https://api.mainnet-beta.solana.com', solana: 'https://api.mainnet-beta.solana.com',
     'solana:etwtrabzayq6imfeykouru166vu2xqa1': 'https://api.devnet.solana.com',
 };
-const liveRpc = (fetchImpl = fetch) => ({
+const liveRpc = (fetchImpl = ((url, init) => (0, safefetch_1.safeFetch)(String(url), init))) => ({
     post: async (url, body) => {
         const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(8000) });
         if (!r.ok)

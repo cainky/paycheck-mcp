@@ -9,6 +9,7 @@ exports.findPaidApi = findPaidApi;
  */
 const check_1 = require("./check");
 const untrusted_1 = require("./untrusted");
+const safefetch_1 = require("./safefetch");
 var untrusted_2 = require("./untrusted");
 Object.defineProperty(exports, "REMOVED", { enumerable: true, get: function () { return untrusted_2.REMOVED; } });
 exports.WISH_URL = 'https://www.websystems.co/api/agents/wish';
@@ -93,7 +94,7 @@ function postExample(openapi, endpoint) {
     catch { return undefined; }
 }
 async function findPaidApi(q, deps = {}) {
-    const f = deps.fetchImpl ?? fetch;
+    const f = deps.fetchImpl ?? ((url, init) => (0, safefetch_1.safeFetch)(String(url), init));
     const check = deps.check ?? check_1.checkEndpoint;
     const affiliateId = typeof deps.affiliateId === 'string' && /^aff_[a-z0-9]{12}$/.test(deps.affiliateId) ? deps.affiliateId : undefined;
     const limit = Math.min(Math.max(q.limit ?? 5, 1), 8);
