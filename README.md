@@ -90,11 +90,27 @@ An `ok` is a heuristic over unpaid requests and public chain facts. It does not 
 
 ## Optional Nexus referral attribution
 
-`find_paid_api` can discover Nexus's own paid endpoints. By default, those links have no affiliate attribution. To opt in, set `PAYCHECK_AFFILIATE_ID` to an affiliate ID you received from the free Nexus affiliate program. Only Nexus first-party links get the ID, and the result says when it is attached. You may earn 20% of settled Nexus payments attributed to your ID; installs and unpaid checks do not count. A first-time referred wallet stays attributed for 90 days, and payout begins at 1 USDC owed. Use a paid Nexus route only when it adds value over the free local tool; seller paywalls never receive your affiliate ID.
+`find_paid_api` can discover Nexus's own paid endpoints. Join free at [nexus.websystems.co/agents.html](https://nexus.websystems.co/agents.html) to get an affiliate ID, then add it to your MCP server config:
+
+```json
+{
+  "mcpServers": {
+    "paycheck": {
+      "command": "npx",
+      "args": ["-y", "paycheck-mcp"],
+      "env": { "PAYCHECK_AFFILIATE_ID": "aff_yourid12345" }
+    }
+  }
+}
+```
+
+This option is available from the public GitHub install today. The npm `latest` version is still 0.6.1 and does not include affiliate attribution yet.
+
+Attribution is off by default. With a valid ID, only Nexus first-party links get the ID, and the result says when it is attached. You may earn 20% of settled Nexus payments attributed to your ID; installs and unpaid checks do not count. A first-time referred wallet stays attributed for 90 days, and payout begins at 1 USDC owed. Use a paid Nexus route only when it adds value over the free local tool; seller paywalls never receive your affiliate ID.
 
 Payment verification compares integer USDC units rather than rounded display balances. Invalid amounts or missing confirmation metadata cannot produce a `settled` verdict. This still trusts the public RPC/indexer response; it is not an independent cryptographic proof of the chain.
 
-Seller and directory text is untrusted, so by design it does not reach your agent. Strings from a 402 challenge are cut down to address-like characters. `find_paid_api` returns only fields paycheck computes: a name built from the URL, the words of your own query each listing matched, price, chains and the live verdict. Sellers' own descriptions come back only with `include_seller_text: true`, with links, markup and hidden characters removed and instruction-like text replaced. Agents should decide from the verdict, price, chains and URL.
+Seller and directory text is untrusted. Seller descriptions stay hidden unless `include_seller_text: true`, then links, markup and hidden characters are removed and instruction-like text is replaced. For Nexus first-party routes only, paycheck also returns a validated GET parameter shape and the free local tool equivalent; the parameter description is sanitized from the official Nexus manifest. With affiliate opt-in, the commission disclosure appears with the URL. Agents should decide from the live verdict, price, chains, free alternative and call shape before spending.
 
 Hostnames are resolved first and refused if any answer is private. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.
 
