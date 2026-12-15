@@ -403,13 +403,13 @@ exports.RPC_URLS = {
 };
 const liveRpc = (fetchImpl = fetch) => ({
     post: async (url, body) => {
-        const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+        const r = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(8000) });
         if (!r.ok)
             throw new Error(`rpc ${r.status}`);
         return JSON.parse(await readCapped(r, 1_000_000));
     },
     get: async (url) => {
-        const r = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+        const r = await fetchImpl(url, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
         if (r.status === 404)
             return null;
         if (!r.ok)

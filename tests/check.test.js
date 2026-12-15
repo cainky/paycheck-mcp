@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { checkEndpoint } = require('../dist/check');
+const { checkEndpoint, liveRpc } = require('../dist/check');
 
 const challenge = {
     x402Version: 2,
@@ -18,6 +18,18 @@ function fakeFetch(getStatus, postStatus = 402) {
     };
     return { fetchImpl, seen };
 }
+
+test('fixed chain RPC calls do not follow redirects', async () => {
+    const requests = [];
+    const rpc = liveRpc(async (_url, init) => {
+        requests.push(init);
+        return new Response('', { status: 302, headers: { location: 'http://127.0.0.1/' } });
+    });
+
+    await assert.rejects(rpc.post('https://rpc.example/', {}), /rpc 302/);
+    await assert.rejects(rpc.get('https://rpc.example/'), /rpc 302/);
+    assert.deepEqual(requests.map(x => x.redirect), ['manual', 'manual']);
+});
 
 test('URL credentials and normalized private IPv4 literals are refused before fetch', async () => {
     for (const url of [
