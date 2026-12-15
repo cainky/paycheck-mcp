@@ -6,6 +6,18 @@ const os = require('node:os');
 const path = require('node:path');
 const { logPayment, spendReport, ledgerPath } = require('../dist/verify');
 
+test('MCP initialize reports the package and plugin release version', () => {
+    const pkg = require('../package.json');
+    const plugin = require('../plugin.json');
+    const r = spawnSync(process.execPath, [path.join(__dirname, '../dist/server.js')], {
+        input: '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n', encoding: 'utf8', timeout: 5000, windowsHide: true,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    const response = JSON.parse(r.stdout.trim());
+    assert.equal(response.result.serverInfo.version, pkg.version);
+    assert.equal(response.result.serverInfo.version, plugin.version);
+});
+
 test('server drops oversized newline-terminated requests and keeps reading', () => {
     const oversized = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', padding: 'x'.repeat(1_000_001) });
     const valid = JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' });

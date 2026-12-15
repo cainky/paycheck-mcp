@@ -35,9 +35,9 @@ jobs:
         run: test "v$(node -p "require('./package.json').version")" = "$TAG_TO_PUBLISH"
       - name: Server starts and lists its core tools
         run: |
-          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |
             timeout 10 node dist/server.js |
-            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const t=JSON.parse(s).result.tools.map(x=>x.name);if(!t.includes("check_x402_endpoint")||!t.includes("find_paid_api"))process.exit(1)})'
+            node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const [i,l]=s.trim().split(/\n/).map(JSON.parse);const t=l.result.tools.map(x=>x.name);if(i.result.serverInfo?.version!==require("./package.json").version||!t.includes("check_x402_endpoint")||!t.includes("find_paid_api"))process.exit(1)})'
       - run: npm test
       - name: Stage package for maintainer review
         run: npm stage publish
