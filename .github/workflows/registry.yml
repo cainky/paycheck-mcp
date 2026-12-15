@@ -7,20 +7,30 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
   registry:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: server.json version matches package.json
         run: test "$(node -p "require('./server.json').version")" = "$(node -p "require('./package.json').version")"
       - name: That version is live on npm
         run: test "$(npm view paycheck-mcp@$(node -p "require('./package.json').version") version)" = "$(node -p "require('./package.json').version")"
-      - name: Install mcp-publisher
-        run: curl -sL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - name: Install pinned mcp-publisher
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output mcp-publisher.tar.gz \
+            https://github.com/modelcontextprotocol/registry/releases/download/v1.8.27/mcp-publisher_linux_amd64.tar.gz
+          echo 'a3cf5c66cc4c3fedaff7734482a6b3d043c8a420c5fa2726768e5c6d71fdd48b  mcp-publisher.tar.gz' | sha256sum --check --strict -
+          tar -xzf mcp-publisher.tar.gz mcp-publisher
       - run: ./mcp-publisher login github-oidc
       - run: ./mcp-publisher publish
       - name: Listed

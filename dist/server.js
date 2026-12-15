@@ -53,7 +53,7 @@ const TOOLS = [
     },
     {
         name: 'verify_payment',
-        description: 'Run AFTER paying. Looks up the transaction on Base, Solana or Algorand and says whether USDC really reached the address the seller asked for, and how much. Verdict settled | not_found | failed | mismatch | invalid | unsupported; only settled means the money arrived. Read-only.',
+        description: 'Run AFTER paying. Looks up the transaction on Base, Solana or Algorand and says whether USDC really reached the address the seller asked for, and how much. EVM transactions in the latest block remain not_found until a later block confirms. Verdict settled | not_found | failed | mismatch | invalid | unsupported; only settled means the money arrived. Read-only.',
         inputSchema: {
             type: 'object',
             properties: {
@@ -130,7 +130,7 @@ async function handle(msg, env) {
         return null; // notification
     switch (msg.method) {
         case 'initialize':
-            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.6.4' } });
+            return ok({ protocolVersion: msg.params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'paycheck', version: '0.6.5' } });
         case 'ping': return ok({});
         case 'tools/list': return ok({ tools: TOOLS });
         case 'tools/call':

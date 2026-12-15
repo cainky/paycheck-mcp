@@ -1,38 +1,28 @@
 name: Stage package on npm
 
-# Runs when a version tag is pushed, validates it, then stages it on npm.
-# A maintainer must review and approve the staged package with 2FA before it goes live.
-# Uses npm trusted publishing with stage-only access; no long-lived token is stored.
+# Tag releases only; npm requires maintainer review and 2FA before a staged version goes live.
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing version tag to publish
-        required: true
-        type: string
 
 permissions:
-  id-token: write
   contents: read
 
 jobs:
-  publish:
-    runs-on: ubuntu-latest
-    env:
-      TAG_TO_PUBLISH: ${{ github.event.inputs.tag || github.ref_name }}
+  verify:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-      - run: npm install -g npm@latest
+          package-manager-cache: false
       - name: Tag matches package.json version
-        run: test "v$(node -p "require('./package.json').version")" = "$TAG_TO_PUBLISH"
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - name: Release manifests match package.json version
         run: |
           node -e 'const v=require("./package.json").version; const s=require("./server.json"); const m=[require("./plugin.json"),require("./.claude-plugin/plugin.json"),s,...s.packages]; if(m.some(x=>x.version!==v)) process.exit(1)'
@@ -42,5 +32,22 @@ jobs:
             timeout 10 node dist/server.js |
             node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const [i,l]=s.trim().split(/\n/).map(JSON.parse);const t=l.result.tools.map(x=>x.name);if(i.result.serverInfo?.version!==require("./package.json").version||!t.includes("check_x402_endpoint")||!t.includes("find_paid_api"))process.exit(1)})'
       - run: npm test
+
+  stage:
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - run: npm install --global npm@12.2.3
       - name: Stage package for maintainer review
-        run: npm stage publish
+        run: npm stage publish --ignore-scripts

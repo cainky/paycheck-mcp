@@ -96,7 +96,8 @@ const evmRpc = (data, blockNumber = '0x1') => ({ post: async (_url, body) => ({
     result: body.method === 'eth_blockNumber' ? '0x2' : {
         status: '0x1', blockNumber, logs: [{
             address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
-            topics: [transfer, '0x' + '0'.repeat(64), '0x' + '0'.repeat(24) + '1'.repeat(40)], data,
+            topics: [transfer, '0x' + '0'.repeat(64), '0x' + '0'.repeat(24) + '1'.repeat(40)],
+            data: `0x${data.replace(/^0x/, '').padStart(64, '0')}`,
         }],
     },
 }) });
@@ -105,6 +106,27 @@ test('valid EVM receipt still settles', async () => {
     const r = await verifyPayment({ ...evmInput, minAmountUsd: 0.3 }, evmRpc('0x493e0'));
     assert.equal(r.verdict, 'settled');
     assert.equal(r.facts.usdToPayTo, 0.3);
+});
+
+test('EVM receipt in the current head block is not settled before a later block', async () => {
+    const r = await verifyPayment({ ...evmInput, minAmountUsd: 0.3 }, evmRpc('0x493e0', '0x2'));
+    assert.equal(r.verdict, 'not_found');
+    assert.equal(r.facts.confirmations, 0);
+    assert.match(r.findings.find(x => x.code === 'not_confirmed').message, /no subsequent block confirmation yet/);
+});
+
+test('noncanonical EVM recipient topic cannot settle', async () => {
+    const rpc = evmRpc('0xf4240');
+    const post = rpc.post;
+    rpc.post = async (url, body) => {
+        const response = await post(url, body);
+        if (body.method === 'eth_getTransactionReceipt')
+            response.result.logs[0].topics[2] = `0x${'1'.repeat(24)}${'1'.repeat(40)}`;
+        return response;
+    };
+    const r = await verifyPayment({ ...evmInput, minAmountUsd: 1 }, rpc);
+    assert.equal(r.verdict, 'invalid');
+    assert.ok(r.findings.some(x => x.code === 'malformed_rpc'));
 });
 
 test('EVM amount comparison stays exact above the safe integer range', async () => {

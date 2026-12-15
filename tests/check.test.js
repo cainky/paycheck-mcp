@@ -115,3 +115,20 @@ test('zero and over-width base-unit amounts are not usable', async () => {
         assert.ok(report.findings.some(x => x.code === 'bad_amount'), amount);
     }
 });
+
+test('a seller challenge cannot trigger unbounded payee RPC lookups', async () => {
+    const offers = Array.from({ length: 20 }, (_, i) => ({
+        ...challenge.accepts[0],
+        payTo: `0x${(i < 12 ? i % 4 : i).toString(16).padStart(40, '0')}`,
+    }));
+    let rpcCalls = 0;
+    const report = await checkEndpoint('https://seller.example/paid', {
+        allowLocal: true,
+        fetchImpl: async () => new Response(JSON.stringify({ ...challenge, accepts: offers }), { status: 402 }),
+        rpc: { post: async () => { rpcCalls++; return { result: '0x1' }; } },
+    });
+
+    assert.equal(rpcCalls, 8, 'four unique payees should receive the two EVM lookups each');
+    assert.ok(report.findings.some(x => x.code === 'payee_lookup_limit'));
+    assert.equal(report.verdict, 'caution');
+});

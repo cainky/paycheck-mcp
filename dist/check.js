@@ -110,6 +110,7 @@ function validAddress(family, a) {
 }
 /** Normalise an x402 challenge (v2 PAYMENT-REQUIRED header, or v1/v2 JSON body) into offers. */
 const MAX_PAYMENT_REQUIRED_HEADER_BYTES = 16 * 1024;
+const MAX_PAYEE_LOOKUPS = 4;
 function parseChallenge(headers, bodyText) {
     const get = (k) => headers instanceof Headers ? headers.get(k) : headers[k] ?? headers[k.toLowerCase()] ?? null;
     let doc = null;
@@ -359,21 +360,45 @@ async function checkEndpoint(url, opts = {}) {
     if (base.latencyMs > 5000)
         add('caution', 'slow', `challenge took ${base.latencyMs}ms`);
     if (opts.rpc) {
+        const checkedPayees = new Map();
+        const skippedPayees = new Set();
+        let lookupCount = 0;
         for (const o of ch.offers) {
             if (!o.payTo || o.payToValid !== true)
                 continue;
-            try {
-                const p = await checkPayee(o.family, o.network ?? '', o.payTo, opts.rpc);
-                for (const x of p.findings) {
-                    // with several usable offers a bad payee on one is a reason to pick another, not to stop
-                    const sv = x.severity === 'block' && usable.length > 1 ? 'caution' : x.severity;
-                    findings.push({ ...x, severity: sv, message: `${clean(o.network)}: ${sv !== x.severity ? 'avoid this offer: ' : ''}${x.message}` });
+            const network = o.network ?? '';
+            const networkKey = network.toLowerCase();
+            const rpcUrl = o.family === 'algorand' ? algoNet(network)?.idx : exports.RPC_URLS[networkKey];
+            const payTo = o.family === 'evm' ? o.payTo.toLowerCase() : o.payTo;
+            const key = `${o.family}:${rpcUrl ?? networkKey}:${payTo}`;
+            let checked = checkedPayees.get(key);
+            if (!checked) {
+                if (rpcUrl && lookupCount >= MAX_PAYEE_LOOKUPS) {
+                    skippedPayees.add(key);
+                    continue;
                 }
+                if (rpcUrl)
+                    lookupCount++;
+                try {
+                    checked = { report: await checkPayee(o.family, o.network ?? '', o.payTo, opts.rpc) };
+                }
+                catch (e) {
+                    checked = { error: e?.message || String(e) };
+                }
+                checkedPayees.set(key, checked);
             }
-            catch (e) {
-                add('info', 'payee_lookup_failed', `${clean(o.network)}: payee lookup failed (${String(e?.message || e).replace(/[^A-Za-z0-9:._\/=+@\- ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)})`);
+            if (checked.error !== undefined) {
+                add('info', 'payee_lookup_failed', `${clean(o.network)}: payee lookup failed (${String(checked.error).replace(/[^A-Za-z0-9:._\/=+@\- ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)})`);
+                continue;
+            }
+            for (const x of checked.report.findings) {
+                // with several usable offers a bad payee on one is a reason to pick another, not to stop
+                const sv = x.severity === 'block' && usable.length > 1 ? 'caution' : x.severity;
+                findings.push({ ...x, severity: sv, message: `${clean(o.network)}: ${sv !== x.severity ? 'avoid this offer: ' : ''}${x.message}` });
             }
         }
+        if (skippedPayees.size)
+            add('caution', 'payee_lookup_limit', `on-chain checks were limited to ${MAX_PAYEE_LOOKUPS} unique payees; ${skippedPayees.size} additional payees received format checks only`);
     }
     if (!findings.length)
         add('info', 'clean', 'challenge is well formed, address valid, price within limit');

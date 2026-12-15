@@ -94,16 +94,27 @@ async function verifyPayment(inp, rpc) {
             findings.push({ severity: 'block', code: 'reverted', message: 'transaction was mined but failed: no money moved' });
             return done('failed');
         }
+        if (facts.confirmations < 1) {
+            findings.push({ severity: 'caution', code: 'not_confirmed', message: 'transaction is in the latest block and has no subsequent block confirmation yet' });
+            return done('not_found');
+        }
         const want = inp.payTo.toLowerCase().replace(/^0x/, '');
         let bestUnits = 0n;
         let seen = 0;
-        for (const l of rc.logs || []) {
-            if (!USDC_EVM.has(String(l.address).toLowerCase()) || l.topics?.[0] !== TRANSFER || l.topics.length < 3)
+        if (!Array.isArray(rc.logs))
+            return malformed();
+        for (const l of rc.logs) {
+            if (!l || typeof l !== 'object')
+                return malformed();
+            if (!USDC_EVM.has(String(l.address).toLowerCase()) || String(l.topics?.[0]).toLowerCase() !== TRANSFER)
                 continue;
             seen++;
+            if (!Array.isArray(l.topics) || l.topics.length !== 3
+                || !/^0x0{24}[0-9a-f]{40}$/i.test(l.topics[1])
+                || !/^0x0{24}[0-9a-f]{40}$/i.test(l.topics[2])
+                || typeof l.data !== 'string' || !/^0x[0-9a-f]{64}$/i.test(l.data))
+                return malformed();
             if (String(l.topics[2]).toLowerCase().slice(-40) === want) {
-                if (typeof l.data !== 'string' || !/^0x[0-9a-f]{1,64}$/i.test(l.data))
-                    return malformed();
                 const units = BigInt(l.data);
                 if (units > bestUnits)
                     bestUnits = units;

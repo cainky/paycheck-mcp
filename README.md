@@ -1,6 +1,12 @@
 # paycheck
 
-## What's new in 0.6.4
+## What's new
+
+### 0.6.5
+
+Payment challenges now have a fixed budget of four unique on-chain payee checks, EVM receipts must contain canonical USDC transfer logs, and EVM payments in the current head block remain unconfirmed until a later block arrives. Release workflows pin their actions and registry publisher binary, and keep npm OIDC permission scoped to the publishing job.
+
+### 0.6.4
 
 `find_paid_api` searches Nexus’s published x402 offers alongside nohumans.directory and creator-listed Nexus paywalls. Nexus-owned results are clearly labeled, matched to the requested task, filtered by price and chain, and checked live before they are returned. For relevant Nexus POST routes, it uses a bounded, sanitized OpenAPI example to make one unpaid challenge request and returns the example body for review. Catalog and chain RPC requests reject private addresses at connection time and do not follow redirects; catalog responses are capped at 1 MiB. These results are not independent recommendations.
 
@@ -55,7 +61,7 @@ Before paying:
 - `check_payee(address, network)` returns whether the address is valid for its chain. On Base it also reports whether it is a contract and whether it has ever sent a transaction; on Solana, whether the account exists; on Algorand, that the account exists, has opted in to USDC (a transfer fails without that) and is not rekeyed or frozen.
 
 After paying:
-- `verify_payment(network, tx_hash, pay_to, min_amount_usd?)` looks the transaction up on Base, Solana or Algorand and returns `settled`, `not_found`, `failed`, `mismatch` (money went to a different address, or less than expected), `invalid` (malformed hash or address) or `unsupported` (a chain it cannot look up). Only `settled` means the money arrived.
+- `verify_payment(network, tx_hash, pay_to, min_amount_usd?)` looks the transaction up on Base, Solana or Algorand and returns `settled`, `not_found`, `failed`, `mismatch` (money went to a different address, or less than expected), `invalid` (malformed hash or address) or `unsupported` (a chain it cannot look up). For EVM chains, a transaction in the latest block remains `not_found` until a later block confirms it. Only `settled` means the money arrived.
 - `log_payment(url, amount_usd, network?, tx_hash?, delivered?, note?)` appends to a ledger file on your machine (query strings are not stored).
 - `spend_report(days?)` totals what the agent paid, by seller, and how much went to requests marked not delivered.
 
@@ -106,7 +112,7 @@ An `ok` is a heuristic over unpaid requests and public chain facts. It does not 
 }
 ```
 
-This opt-in is available in paycheck-mcp 0.6.4.
+This opt-in is available in paycheck-mcp 0.6.5.
 
 Attribution is off by default. With a valid ID, only Nexus first-party links get the ID, and the result says when it is attached. You may earn 20% of settled Nexus payments attributed to your ID; installs and unpaid checks do not count. A first-time referred wallet stays attributed for 90 days, and payout begins at 1 USDC owed. Use a paid Nexus route only when it adds value over the free local tool; seller paywalls never receive your affiliate ID.
 
