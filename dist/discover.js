@@ -92,6 +92,7 @@ async function findPaidApi(q, deps = {}) {
             url: (0, check_1.clean)(x.endpoint_url, 300),
             priceUsd: typeof x.price_amount === 'number' ? x.price_amount : null, chains: (x.chains || []).slice(0, 6).map((c) => (0, check_1.clean)(c, 30)),
             ...(x.nexusFirstParty ? { localAlternative: localAlternative(x.endpoint_url) } : {}),
+            ...(x.nexusFirstParty ? { call: safeCallShape(x.description) } : {}),
             directory: { status: (0, check_1.clean)(x.status, 20), paidVerified: x.paid_verified === true, lastPurchaseDelivered: typeof x.latest_purchase_delivered === 'boolean' ? x.latest_purchase_delivered : null, probes: typeof x.probe_count === 'number' ? x.probe_count : null, source: x.nexusFirstParty ? 'Nexus first-party' : x.nexus ? 'nexus market' : 'nohumans.directory', ...(x.nexus ? { sales: x.sales } : {}) },
             live: {
                 verdict: rep.verdict, status: rep.status,
@@ -125,4 +126,18 @@ function localAlternative(url) {
     if (path === '/v1/pay-safety')
         return 'The free local check_payee tool covers basic recipient facts. This paid route adds chain-specific history and issuer signals; its verdict is heuristic.';
     return 'This is a Nexus first-party paid offer; compare its result with free local tools before spending.';
+}
+function safeCallShape(description) {
+    if (typeof description !== 'string')
+        return undefined;
+    const m = description.match(/(?:^|\s)Query:\s*\?([A-Za-z][A-Za-z0-9_]*)=<([^<>\r\n]{1,120})>/i);
+    if (!m)
+        return undefined;
+    const parameter = m[1];
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(parameter))
+        return undefined;
+    const value = (0, exports.text)(m[2], 100);
+    if (!value || value === untrusted_1.REMOVED)
+        return undefined;
+    return { method: 'GET', parameter, description: value };
 }

@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const { findPaidApi } = require('../dist/discover');
 
 const manifest = { resources: [
-    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana', amount: '20000', network: 'eip155:8453' },
-    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana', amount: '20000', network: 'solana:mainnet' },
-    { url: 'https://nexus.websystems.co/v1/tx-receipt', description: 'Algorand transaction receipt verification', amount: '10000', network: 'algorand:mainnet' },
+    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' },
+    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '20000', network: 'solana:mainnet' },
+    { url: 'https://nexus.websystems.co/v1/tx-receipt', description: 'Algorand transaction receipt verification. Query: ?txid=<transaction ID>', amount: '10000', network: 'algorand:mainnet' },
     { url: 'https://nexus.websystems.co/v1/ignored-post', description: 'USDC invoice address check', amount: '10000', network: 'eip155:8453', method: 'POST' },
     { url: 'https://evil.example/v1/pay-safety', description: 'USDC pay safety address', amount: '10000', network: 'eip155:8453' },
 ] };
@@ -23,6 +23,7 @@ test('findPaidApi returns only relevant, live-checked first-party offers with pr
     assert.deepEqual(result.results[0].chains, ['eip155:8453', 'solana:mainnet']);
     assert.equal(result.results[0].directory.source, 'Nexus first-party');
     assert.match(result.results[0].localAlternative, /check_payee/);
+    assert.deepEqual(result.results[0].call, { method: 'GET', parameter: 'address', description: 'wallet address' });
     assert.match(result.note, /not independent recommendations/);
     assert.equal(result.results[0].live.verdict, 'ok');
 });
@@ -31,6 +32,7 @@ test('multiword first-party query needs two matching terms and respects price an
     const receipt = await findPaidApi({ query: 'Algorand transaction receipt', chain: 'algorand' }, { fetchImpl, check });
     assert.deepEqual(receipt.results.map(x => x.url), ['https://nexus.websystems.co/v1/tx-receipt']);
     assert.match(receipt.results[0].localAlternative, /verify_payment/);
+    assert.deepEqual(receipt.results[0].call, { method: 'GET', parameter: 'txid', description: 'transaction ID' });
     const tooExpensive = await findPaidApi({ query: 'USDC pay safety', maxPriceUsd: 0.01 }, { fetchImpl, check });
     assert.equal(tooExpensive.results.length, 0);
 });
