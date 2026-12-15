@@ -114,7 +114,7 @@ An `ok` is a heuristic over unpaid requests and public chain facts. It does not 
   "mcpServers": {
     "paycheck": {
       "command": "npx",
-      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/c151644cac042c595156855e1678530d51d26c5f"],
+      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/559deb33040cde3e83b48d6dd450ca0f9ff8c4f9"],
       "env": { "PAYCHECK_AFFILIATE_ID": "aff_yourid12345" }
     }
   }
@@ -129,7 +129,7 @@ Payment verification compares integer USDC units rather than rounded display bal
 
 Seller and directory text is untrusted. Seller descriptions stay hidden unless `include_seller_text: true`, then links, markup and hidden characters are removed and instruction-like text is replaced. For Nexus first-party routes only, paycheck also returns a validated GET parameter shape, the free local tool equivalent, and exact per-chain manifest prices as `chainPrices`; conflicting prices for the same route and chain are excluded. The parameter description is sanitized from the official Nexus manifest. With affiliate opt-in, the commission disclosure appears with the URL. Agents should decide from the live verdict, per-chain price, free alternative and call shape before spending.
 
-Hostnames are resolved first and refused if any answer is private. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.
+Hostnames are refused if DNS returns any private address, and the address is checked again when the socket connects. Redirects are not followed. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.
 
 The ledger is written to `~/.paycheck/ledger.jsonl`, or to the folder named by `PAYCHECK_DATA` (Hermes and Claude Code plugin data folders are used automatically). On Unix, the ledger file is restricted to its owner; it is capped at 10 MiB, after which new entries are rejected. Public RPC endpoints rate-limit; if a lookup fails with a 429, try again in a minute.
 
