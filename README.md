@@ -1,8 +1,8 @@
 # paycheck
 
-## What’s in the GitHub build 0.6.3 (not yet on npm)
+## What’s in the GitHub build 0.6.4 (not yet on npm)
 
-`find_paid_api` now searches Nexus’s published x402 offers alongside nohumans.directory and creator-listed Nexus paywalls. Nexus-owned results are clearly labeled, matched to the requested task, filtered by price and chain, and checked live before they are returned. They are not independent recommendations.
+`find_paid_api` searches Nexus’s published x402 offers alongside nohumans.directory and creator-listed Nexus paywalls. Nexus-owned results are clearly labeled, matched to the requested task, filtered by price and chain, and checked live before they are returned. For relevant Nexus POST routes, it uses a bounded, sanitized OpenAPI example to make one unpaid challenge request and returns the example body for review. These results are not independent recommendations.
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-cainky-paycheck-mcp-d61bb362/badge.svg)](https://www.tensorblock.co/mcp/servers/github-cainky-paycheck-mcp-d61bb362)
 
@@ -16,20 +16,20 @@ With npm: `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx",
 
 Needs Node 18 or newer. No npm dependencies. To run from a clone instead, point your agent at `dist/server.js`.
 
-The npm `latest` version is still 0.6.1. To install the current 0.6.3 GitHub build, use this commit-pinned codeload package in your MCP client config:
+The npm `latest` version is still 0.6.1. To install the current 0.6.4 GitHub build, use this commit-pinned codeload package in your MCP client config:
 
 ```json
 {
   "mcpServers": {
     "paycheck": {
       "command": "npx",
-      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/b6b8dba3ac5dfca701f0f13cfd547f5d4fb98010"]
+      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/c151644cac042c595156855e1678530d51d26c5f"]
     }
   }
 }
 ```
 
-This runs the exact GitHub commit shown in the URL and does not auto-update. Use the regular npm command after npm `latest` includes 0.6.3.
+This runs the exact GitHub commit shown in the URL and does not auto-update. Use the regular npm command after npm `latest` includes 0.6.4.
 
 Any MCP client (Cursor, Windsurf, Claude Desktop, Codex and most others take this shape):
 
@@ -112,7 +112,7 @@ An `ok` is a heuristic over unpaid requests and public chain facts. It does not 
   "mcpServers": {
     "paycheck": {
       "command": "npx",
-      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/b6b8dba3ac5dfca701f0f13cfd547f5d4fb98010"],
+      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/c151644cac042c595156855e1678530d51d26c5f"],
       "env": { "PAYCHECK_AFFILIATE_ID": "aff_yourid12345" }
     }
   }
