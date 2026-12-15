@@ -5,6 +5,7 @@ exports.clean = clean;
 exports.familyOf = familyOf;
 exports.validAddress = validAddress;
 exports.parseChallenge = parseChallenge;
+exports.readCapped = readCapped;
 exports.checkEndpoint = checkEndpoint;
 exports.algoNet = algoNet;
 exports.checkPayee = checkPayee;
@@ -108,11 +109,12 @@ function validAddress(family, a) {
     return false;
 }
 /** Normalise an x402 challenge (v2 PAYMENT-REQUIRED header, or v1/v2 JSON body) into offers. */
+const MAX_PAYMENT_REQUIRED_HEADER_BYTES = 16 * 1024;
 function parseChallenge(headers, bodyText) {
     const get = (k) => headers instanceof Headers ? headers.get(k) : headers[k] ?? headers[k.toLowerCase()] ?? null;
     let doc = null;
     const h = get('payment-required');
-    if (h) {
+    if (typeof h === 'string' && Buffer.byteLength(h, 'utf8') <= MAX_PAYMENT_REQUIRED_HEADER_BYTES) {
         try {
             doc = JSON.parse(Buffer.from(h, 'base64').toString('utf8'));
         }
@@ -134,36 +136,47 @@ function parseChallenge(headers, bodyText) {
         const family = familyOf(network);
         const asset = o.asset != null ? clean(o.asset) : null;
         const amt = o.amount ?? o.maxAmountRequired;
-        const amountBaseUnits = amt != null && /^\d+$/.test(String(amt)) ? String(amt) : null;
+        const amountText = amt == null ? '' : String(amt);
+        const amountBaseUnits = /^\d{1,78}$/.test(amountText) && /[1-9]/.test(amountText) ? amountText : null;
         const assetName = asset ? USDC[asset.toLowerCase()] ?? null : null;
         const amountUsd = assetName && amountBaseUnits ? Number(amountBaseUnits) / 1e6 : null;
         const payToRaw = typeof o.payTo === 'string' ? o.payTo.trim().slice(0, 128) : null;
         const payTo = payToRaw === null ? null : clean(payToRaw, 128);
+        const assetTransferMethod = typeof o.extra?.assetTransferMethod === 'string' ? clean(o.extra.assetTransferMethod, 40) : undefined;
         return {
             scheme: typeof o.scheme === 'string' ? clean(o.scheme, 32) : null, network, family, asset, assetName, amountBaseUnits, amountUsd, payTo,
             payToValid: payToRaw ? validAddress(family, payToRaw) : null,
             resource: typeof o.resource === 'string' ? clean(o.resource, 200) : resource,
+            ...(assetTransferMethod !== undefined ? { assetTransferMethod } : {}),
         };
     });
     return { version: typeof doc.x402Version === 'number' ? doc.x402Version : null, resource, offers };
 }
-async function readCapped(res, max) {
+async function readCapped(res, maxBytes) {
     if (!res.body)
         return '';
     const reader = res.body.getReader();
-    const dec = new TextDecoder();
-    let out = '';
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done)
-            break;
-        out += dec.decode(value, { stream: true });
-        if (out.length >= max) {
-            await reader.cancel().catch(() => { });
-            break;
+    const chunks = [];
+    let size = 0;
+    try {
+        while (size < maxBytes) {
+            const { done, value } = await reader.read();
+            if (done)
+                break;
+            const remaining = maxBytes - size;
+            const chunk = value.byteLength > remaining ? value.slice(0, remaining) : value;
+            chunks.push(chunk);
+            size += chunk.byteLength;
+            if (chunk.byteLength < value.byteLength || size === maxBytes) {
+                await reader.cancel().catch(() => { });
+                break;
+            }
         }
     }
-    return out.slice(0, max);
+    finally {
+        reader.releaseLock();
+    }
+    return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), size).toString('utf8');
 }
 async function checkEndpoint(url, opts = {}) {
     const findings = [];
@@ -187,6 +200,10 @@ async function checkEndpoint(url, opts = {}) {
         add('block', 'bad_url', 'not a valid URL');
         return finish();
     }
+    if (u.username || u.password) {
+        add('block', 'url_credentials', 'URL credentials are not allowed; use a credential-free endpoint URL');
+        return finish();
+    }
     if (u.protocol !== 'https:' && u.protocol !== 'http:') {
         add('block', 'bad_scheme', `unsupported scheme ${clean(u.protocol, 20)}`);
         return finish();
@@ -195,23 +212,38 @@ async function checkEndpoint(url, opts = {}) {
         add('block', 'private_host', 'refusing to probe a local or private address');
         return finish();
     }
+    const timeoutMs = typeof opts.timeoutMs === 'number' && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : 8000;
     if (!opts.allowLocal) {
         // a public-looking name can still point at a private address: resolve first and refuse if any answer is private
         try {
-            const addrs = opts.resolveHost ? await opts.resolveHost(u.hostname) : (await (0, promises_1.lookup)(u.hostname, { all: true })).map((a) => a.address);
+            let timer;
+            const resolution = opts.resolveHost ? opts.resolveHost(u.hostname) : (0, promises_1.lookup)(u.hostname, { all: true }).then((rows) => rows.map((a) => a.address));
+            const addrs = await Promise.race([
+                resolution,
+                new Promise((_resolve, reject) => {
+                    timer = setTimeout(() => reject(Object.assign(new Error('DNS preflight timed out'), { code: 'EDNSLOOKUPTIMEOUT' })), timeoutMs);
+                }),
+            ]).finally(() => { if (timer)
+                clearTimeout(timer); });
             if (addrs.some((a) => (0, hostguard_1.privateHost)(a))) {
                 add('block', 'private_host', `${clean(u.hostname, 80)} resolves to a local or private address`);
                 return finish();
             }
         }
-        catch { /* unresolvable names fail at fetch with a clear message */ }
+        catch (e) {
+            if (e?.code === 'EDNSLOOKUPTIMEOUT') {
+                add('block', 'dns_timeout', 'hostname lookup did not finish within the request timeout');
+                return finish();
+            }
+            /* unresolvable names fail at fetch with a clear message */
+        }
     }
     if (u.protocol === 'http:' && !(0, hostguard_1.privateHost)(u.hostname))
         add('caution', 'plain_http', 'endpoint is plain http: the challenge and result can be altered in transit');
     // unless local probing is allowed, connect through a guard that checks the address the socket really uses (no rebinding window)
     const f = opts.fetchImpl ?? (opts.allowLocal ? fetch : ((i, init) => (0, safefetch_1.safeFetch)(String(i), init)));
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? 8000);
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
     const t0 = Date.now();
     let res;
     let text = '';
@@ -227,26 +259,33 @@ async function checkEndpoint(url, opts = {}) {
     clearTimeout(timer);
     base.latencyMs = Date.now() - t0;
     base.status = res.status;
-    // Many paid APIs only answer POST. When GET shows no usable challenge (404/405/403/400, or a 402 we cannot read),
-    // send one unpaid POST with an empty JSON object. A real x402 seller answers 402 before running anything.
-    // If POST is not a 402 either, the GET result stands.
+    // POST probes can trigger application side effects on non-compliant endpoints, so only callers that explicitly
+    // requested POST may opt in. A real x402 seller answers 402 before running its handler.
     const getHadChallenge = res.status === 402 && parseChallenge(res.headers, text).offers.length > 0;
-    if (!getHadChallenge && [400, 402, 403, 404, 405, 415, 422].includes(res.status)) {
-        const ac2 = new AbortController();
-        const timer2 = setTimeout(() => ac2.abort(), opts.timeoutMs ?? 8000);
-        try {
-            const r2 = await f(url, { method: 'POST', redirect: 'manual', signal: ac2.signal, body: '{}', headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'paycheck/0.6 (unpaid probe)' } });
-            const t2 = await readCapped(r2, 65536);
-            if (r2.status === 402 && parseChallenge(r2.headers, t2).offers.length > 0) {
-                res = r2;
-                text = t2;
-                base.status = 402;
-                add('info', 'probed_with_post', 'GET did not show a price, so one unpaid POST with an empty body was sent; it answered with a payment challenge. Call this endpoint with POST.');
+    if (opts.probePost && !getHadChallenge && [400, 402, 403, 404, 405, 415, 422].includes(res.status)) {
+        const postBody = opts.probePostBody ?? '{}';
+        if (Buffer.byteLength(postBody, 'utf8') <= 65_536) {
+            const ac2 = new AbortController();
+            const timer2 = setTimeout(() => ac2.abort(), timeoutMs);
+            const t2 = Date.now();
+            try {
+                const r2 = await f(url, { method: 'POST', redirect: 'manual', signal: ac2.signal, body: postBody, headers: { accept: 'application/json', 'content-type': 'application/json', 'user-agent': 'paycheck/0.6 (unpaid probe)' } });
+                const t2body = await readCapped(r2, 65536);
+                if (r2.status === 402 && parseChallenge(r2.headers, t2body).offers.length > 0) {
+                    res = r2;
+                    text = t2body;
+                    base.status = 402;
+                    base.latencyMs = Date.now() - t2;
+                    add('info', 'probed_with_post', 'GET did not show a price, so one unpaid POST probe was sent; it answered with a payment challenge. Call this endpoint with POST.');
+                }
+            }
+            catch { /* keep the GET result */ }
+            finally {
+                clearTimeout(timer2);
             }
         }
-        catch { /* keep the GET result */ }
-        finally {
-            clearTimeout(timer2);
+        else {
+            add('caution', 'post_probe_too_large', 'the caller-supplied POST probe body exceeds 64 KiB and was not sent');
         }
     }
     if (res.status >= 300 && res.status < 400) {
@@ -272,7 +311,9 @@ async function checkEndpoint(url, opts = {}) {
     const max = opts.maxPriceUsd ?? 1;
     // Sellers list many chains and an agent pays on one. An offer is usable when its address is valid for its chain,
     // the amount is a whole number and the asset is a recognised stablecoin. Defects on other offers are notes, not stops.
-    const isUsable = (o) => !!o.payTo && o.payToValid === true && !!o.amountBaseUnits && !!o.assetName && (!o.scheme || o.scheme === 'exact');
+    const isUsable = (o) => !!o.payTo && o.payToValid === true && !!o.amountBaseUnits
+        && /^\d{1,78}$/.test(o.amountBaseUnits) && /[1-9]/.test(o.amountBaseUnits)
+        && !!o.assetName && (!o.scheme || o.scheme === 'exact');
     const usable = ch.offers.filter(isUsable);
     for (const o of ch.offers)
         o.usable = isUsable(o);
@@ -344,10 +385,9 @@ exports.ALGO = {
     testnet: { idx: 'https://testnet-idx.algonode.cloud', usdc: '10458941' },
 };
 function algoNet(network) {
-    const n = network.toLowerCase();
-    if (n.startsWith('algorand:wghe2pwdvd7s12bl5faop20egyesn73k') || n === 'algorand-mainnet' || n === 'algorand')
+    if (['algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k', 'algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=', 'algorand-mainnet', 'algorand'].includes(network))
         return exports.ALGO.mainnet;
-    if (n.startsWith('algorand:sgo1gkszye7iepittxcbyw9x8fmnrcde') || n === 'algorand-testnet')
+    if (['algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe', 'algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=', 'algorand-testnet'].includes(network))
         return exports.ALGO.testnet;
     return null;
 }

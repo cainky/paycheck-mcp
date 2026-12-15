@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { privateHost } = require('../dist/hostguard');
 const { checkEndpoint } = require('../dist/check');
 
-for (const host of ['fec0::1', '[fec0::1]', 'feff:ffff::1', '::ffff:0:127.0.0.1', '::ffff:0:a00:1']) {
+for (const host of ['fec0::1', '[fec0::1]', 'feff:ffff::1', '::ffff:0:127.0.0.1', '::ffff:0:a00:1', '::ffff:0:8.8.8.8']) {
     test(`refuse local IPv6 address: ${host}`, () => assert.equal(privateHost(host), true));
 }
 
-for (const host of ['8.8.8.8', '2606:4700:4700::1111', '::ffff:0:8.8.8.8', 'example.com']) {
+for (const host of ['8.8.8.8', '2606:4700:4700::1111', 'example.com']) {
     test(`ordinary public host remains usable: ${host}`, () => assert.equal(privateHost(host), false));
 }
 

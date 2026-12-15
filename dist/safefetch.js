@@ -31,6 +31,11 @@ exports.guardedLookup = guardedLookup;
 function safeFetch(url, init = {}, lookup = exports.guardedLookup) {
     return new Promise((resolve, reject) => {
         const u = new URL(url);
+        if (u.username || u.password)
+            return reject(new Error('URL credentials are not allowed'));
+        // Node can connect directly to IP literals without invoking the custom DNS lookup hook.
+        if ((0, hostguard_1.privateHost)(u.hostname))
+            return reject(new Error('host resolves to a private address'));
         const mod = u.protocol === 'https:' ? node_https_1.default : u.protocol === 'http:' ? node_http_1.default : null;
         if (!mod)
             return reject(new Error('unsupported scheme'));

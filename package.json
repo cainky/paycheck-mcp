@@ -1,6 +1,6 @@
 {
   "name": "paycheck-mcp",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "scripts": {
     "test": "node --test"
   },
