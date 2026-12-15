@@ -39,17 +39,25 @@ async function findPaidApi(q, deps = {}) {
     const nexusRows = (Array.isArray(nex?.results) ? nex.results : []).filter((x) => typeof x?.url === 'string' && x.url.startsWith(exports.NEXUS_MARKET + '/p/'))
         .map((x) => ({ endpoint_url: x.url, name: x.description, description: x.description, price_amount: Number(x.price_usd), chains: Object.keys(x.pay_to || {}), nexus: true, sales: Number(x.sales) || 0 }));
     const ownResources = (Array.isArray(firstParty?.resources) ? firstParty.resources : [])
-        .filter((x) => typeof x?.url === 'string' && x.url.startsWith(exports.NEXUS_MARKET + '/v1/') && (x.method || 'GET') === 'GET' && /^\d+$/.test(String(x.amount)))
+        .filter((x) => typeof x?.url === 'string' && x.url.startsWith(exports.NEXUS_MARKET + '/v1/') && (x.method || 'GET') === 'GET' && /^\d+$/.test(String(x.amount)) && Number.isSafeInteger(Number(x.amount)))
         .map((x) => ({ endpoint_url: x.url, name: x.description, description: x.description, price_amount: Number(x.amount) / 1_000_000, network: x.network }));
     const ownByUrl = new Map();
     for (const x of ownResources) {
         const existing = ownByUrl.get(x.endpoint_url);
-        if (existing && existing.price_amount === x.price_amount) {
-            if (typeof x.network === 'string' && !existing.chains.includes(x.network))
-                existing.chains.push(x.network);
+        const entry = existing ?? { ...x, price_amount: Infinity, networkPrices: [], conflictedNetworks: new Set(), nexusFirstParty: true };
+        if (typeof x.network === 'string') {
+            const prior = entry.networkPrices.find((offer) => offer.network === x.network);
+            if (prior && prior.priceUsd !== x.price_amount) {
+                entry.networkPrices = entry.networkPrices.filter((offer) => offer.network !== x.network);
+                entry.conflictedNetworks.add(x.network);
+            }
+            else if (!prior && !entry.conflictedNetworks.has(x.network)) {
+                entry.networkPrices.push({ network: x.network, priceUsd: x.price_amount });
+            }
         }
-        else if (!existing)
-            ownByUrl.set(x.endpoint_url, { ...x, chains: typeof x.network === 'string' ? [x.network] : [], nexusFirstParty: true });
+        entry.price_amount = entry.networkPrices.length ? Math.min(...entry.networkPrices.map((offer) => offer.priceUsd)) : Infinity;
+        if (!existing)
+            ownByUrl.set(x.endpoint_url, entry);
     }
     const ownRows = [...ownByUrl.values()];
     if (dir.failed && !nexusRows.length && !ownRows.length)
@@ -58,6 +66,15 @@ async function findPaidApi(q, deps = {}) {
     rows = rows.filter((x) => typeof x?.endpoint_url === 'string' && x.status !== 'delisted').map((x) => ({ ...x, chains: Array.isArray(x.chains) ? x.chains : [] })); // third-party shapes: one odd row must not sink the search
     // the directory lists chains both as names ("base") and as CAIP-2 ids ("eip155:8453"): match either spelling
     const ALIAS = { base: ['eip155:8453'], 'base-sepolia': ['eip155:84532'], ethereum: ['eip155:1'], polygon: ['eip155:137'], arbitrum: ['eip155:42161'], optimism: ['eip155:10'], solana: ['solana:'], algorand: ['algorand:'] };
+    const chainMatches = (c) => { const v = String(c).toLowerCase(); const names = wantChain ? [wantChain, ...(ALIAS[wantChain] || [])] : []; return !wantChain || names.some((n) => (n.endsWith(':') ? v.startsWith(n) : v === n)); };
+    rows = rows.flatMap((x) => {
+        if (!x.nexusFirstParty)
+            return [x];
+        const offers = x.networkPrices.filter((offer) => chainMatches(offer.network) && (typeof q.maxPriceUsd !== 'number' || offer.priceUsd <= q.maxPriceUsd));
+        if (!offers.length)
+            return [];
+        return [{ ...x, networkPrices: offers, chains: [...new Set(offers.map((offer) => offer.network))], price_amount: Math.min(...offers.map((offer) => offer.priceUsd)) }];
+    });
     if (wantChain) {
         const names = [wantChain, ...(ALIAS[wantChain] || [])];
         rows = rows.filter((x) => x.chains.map((c) => String(c).toLowerCase()).some((c) => names.some((n) => (n.endsWith(':') ? c.startsWith(n) : c === n))));
@@ -93,6 +110,7 @@ async function findPaidApi(q, deps = {}) {
             ...(q.includeSellerText ? { sellerText: { name: (0, exports.text)(x.name, 80), summary: (0, exports.text)(x.description, 140) } } : {}),
             url: (0, check_1.clean)(candidateUrl, 300),
             priceUsd: typeof x.price_amount === 'number' ? x.price_amount : null, chains: (x.chains || []).slice(0, 6).map((c) => (0, check_1.clean)(c, 30)),
+            ...(x.nexusFirstParty ? { chainPrices: (x.networkPrices || []).slice(0, 6).map((offer) => ({ network: (0, check_1.clean)(offer.network, 40), priceUsd: offer.priceUsd })) } : {}),
             ...(x.nexusFirstParty ? { localAlternative: localAlternative(x.endpoint_url) } : {}),
             ...(x.nexusFirstParty ? { call: safeCallShape(x.description) } : {}),
             ...(x.nexusFirstParty && affiliateId ? { affiliateDisclosure: 'This Nexus URL includes your affiliate ID. You may earn 20% on settled paid calls by referred wallets; installs and unpaid checks do not count. Only share or use it when the paid result adds value.' } : {}),

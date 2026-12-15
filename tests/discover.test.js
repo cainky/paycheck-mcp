@@ -4,7 +4,7 @@ const { findPaidApi } = require('../dist/discover');
 
 const manifest = { resources: [
     { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' },
-    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '20000', network: 'solana:mainnet' },
+    { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '50000', network: 'solana:mainnet' },
     { url: 'https://nexus.websystems.co/v1/tx-receipt', description: 'Algorand transaction receipt verification. Query: ?txid=<transaction ID>', amount: '10000', network: 'algorand:mainnet' },
     { url: 'https://nexus.websystems.co/v1/ignored-post', description: 'USDC invoice address check', amount: '10000', network: 'eip155:8453', method: 'POST' },
     { url: 'https://evil.example/v1/pay-safety', description: 'USDC pay safety address', amount: '10000', network: 'eip155:8453' },
@@ -20,7 +20,8 @@ test('findPaidApi returns only relevant, live-checked first-party offers with pr
     assert.equal(result.results.length, 1);
     assert.equal(result.results[0].url, 'https://nexus.websystems.co/v1/pay-safety');
     assert.equal(result.results[0].priceUsd, 0.02);
-    assert.deepEqual(result.results[0].chains, ['eip155:8453', 'solana:mainnet']);
+    assert.deepEqual(result.results[0].chains, ['eip155:8453']);
+    assert.deepEqual(result.results[0].chainPrices, [{ network: 'eip155:8453', priceUsd: 0.02 }]);
     assert.equal(result.results[0].directory.source, 'Nexus first-party');
     assert.match(result.results[0].localAlternative, /check_payee/);
     assert.deepEqual(result.results[0].call, { method: 'GET', parameter: 'address', description: 'wallet address' });
@@ -35,6 +36,19 @@ test('multiword first-party query needs two matching terms and respects price an
     assert.deepEqual(receipt.results[0].call, { method: 'GET', parameter: 'txid', description: 'transaction ID' });
     const tooExpensive = await findPaidApi({ query: 'USDC pay safety', maxPriceUsd: 0.01 }, { fetchImpl, check });
     assert.equal(tooExpensive.results.length, 0);
+    const solana = await findPaidApi({ query: 'USDC address', chain: 'solana', maxPriceUsd: 0.06 }, { fetchImpl, check });
+    assert.equal(solana.results[0].priceUsd, 0.05);
+    assert.deepEqual(solana.results[0].chainPrices, [{ network: 'solana:mainnet', priceUsd: 0.05 }]);
+    const solanaTooCheap = await findPaidApi({ query: 'USDC address', chain: 'solana', maxPriceUsd: 0.03 }, { fetchImpl, check });
+    assert.equal(solanaTooCheap.results.length, 0);
+    const conflicted = { resources: [...manifest.resources,
+        { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC pay safety address across Algorand Base and Solana. Query: ?address=<wallet address>', amount: '60000', network: 'solana:mainnet' },
+    ] };
+    const conflictingFetch = async url => new Response(JSON.stringify(
+        String(url).includes('.well-known/x402') ? conflicted : { results: [] },
+    ));
+    const conflictingSolana = await findPaidApi({ query: 'USDC address', chain: 'solana', maxPriceUsd: 1 }, { fetchImpl: conflictingFetch, check });
+    assert.equal(conflictingSolana.results.length, 0);
 });
 
 test('affiliate attribution is opt-in, first-party-only, and disclosed', async () => {
