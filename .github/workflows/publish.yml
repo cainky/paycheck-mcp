@@ -1,9 +1,8 @@
-name: Publish to npm
+name: Stage package on npm
 
-# Runs when a version tag is pushed (for example, v0.6.3).
-# Uses npm trusted publishing: no token is stored anywhere. Set it up once on
-# https://www.npmjs.com/package/paycheck-mcp/access -> Trusted publisher -> GitHub Actions,
-# repository cainky/paycheck-mcp, workflow publish.yml.
+# Runs when a version tag is pushed, validates it, then stages it on npm.
+# A maintainer must review and approve the staged package with 2FA before it goes live.
+# Uses npm trusted publishing with stage-only access; no long-lived token is stored.
 on:
   push:
     tags: ['v*']
@@ -40,4 +39,5 @@ jobs:
             timeout 10 node dist/server.js |
             node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const t=JSON.parse(s).result.tools.map(x=>x.name);if(!t.includes("check_x402_endpoint")||!t.includes("find_paid_api"))process.exit(1)})'
       - run: npm test
-      - run: npm publish --access public --provenance
+      - name: Stage package for maintainer review
+        run: npm stage publish
