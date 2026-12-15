@@ -33,6 +33,9 @@ jobs:
       - run: npm install -g npm@latest
       - name: Tag matches package.json version
         run: test "v$(node -p "require('./package.json').version")" = "$TAG_TO_PUBLISH"
+      - name: Release manifests match package.json version
+        run: |
+          node -e 'const v=require("./package.json").version; const s=require("./server.json"); const m=[require("./plugin.json"),require("./.claude-plugin/plugin.json"),s,...s.packages]; if(m.some(x=>x.version!==v)) process.exit(1)'
       - name: Server starts and lists its core tools
         run: |
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' |

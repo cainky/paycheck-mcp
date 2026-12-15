@@ -9,6 +9,8 @@ const { logPayment, spendReport, ledgerPath } = require('../dist/verify');
 test('MCP initialize reports the package and plugin release version', () => {
     const pkg = require('../package.json');
     const plugin = require('../plugin.json');
+    const claudePlugin = require('../.claude-plugin/plugin.json');
+    const server = require('../server.json');
     const r = spawnSync(process.execPath, [path.join(__dirname, '../dist/server.js')], {
         input: '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n', encoding: 'utf8', timeout: 5000, windowsHide: true,
     });
@@ -16,6 +18,9 @@ test('MCP initialize reports the package and plugin release version', () => {
     const response = JSON.parse(r.stdout.trim());
     assert.equal(response.result.serverInfo.version, pkg.version);
     assert.equal(response.result.serverInfo.version, plugin.version);
+    assert.equal(response.result.serverInfo.version, claudePlugin.version);
+    assert.equal(response.result.serverInfo.version, server.version);
+    assert.equal(response.result.serverInfo.version, server.packages[0].version);
 });
 
 test('server drops oversized newline-terminated requests and keeps reading', () => {
