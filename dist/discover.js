@@ -91,6 +91,7 @@ async function findPaidApi(q, deps = {}) {
             ...(q.includeSellerText ? { sellerText: { name: (0, exports.text)(x.name, 80), summary: (0, exports.text)(x.description, 140) } } : {}),
             url: (0, check_1.clean)(x.endpoint_url, 300),
             priceUsd: typeof x.price_amount === 'number' ? x.price_amount : null, chains: (x.chains || []).slice(0, 6).map((c) => (0, check_1.clean)(c, 30)),
+            ...(x.nexusFirstParty ? { localAlternative: localAlternative(x.endpoint_url) } : {}),
             directory: { status: (0, check_1.clean)(x.status, 20), paidVerified: x.paid_verified === true, lastPurchaseDelivered: typeof x.latest_purchase_delivered === 'boolean' ? x.latest_purchase_delivered : null, probes: typeof x.probe_count === 'number' ? x.probe_count : null, source: x.nexusFirstParty ? 'Nexus first-party' : x.nexus ? 'nexus market' : 'nohumans.directory', ...(x.nexus ? { sales: x.sales } : {}) },
             live: {
                 verdict: rep.verdict, status: rep.status,
@@ -110,4 +111,18 @@ async function findPaidApi(q, deps = {}) {
             how: 'If your user agrees, POST JSON {"wish": "<the task in plain words>", "budget": "<optional>"} to wishUrl. Free, no key; a person reads it and may build it. Ask the user first: it sends the task text to websystems.co.',
         };
     return out;
+}
+function localAlternative(url) {
+    let path = '';
+    try {
+        path = new URL(url).pathname;
+    }
+    catch { /* manifest URL was already host-checked */ }
+    if (path === '/v1/preflight')
+        return 'If paycheck is installed, its free local check_payee tool covers the basic Algorand recipient facts. Use this paid route for a direct hosted result when you do not want local MCP or RPC setup.';
+    if (path === '/v1/tx-receipt')
+        return 'If paycheck is installed, its free local verify_payment tool can confirm whether USDC reached an expected payee. Use this paid route when you need the standalone normalized Algorand receipt fields.';
+    if (path === '/v1/pay-safety')
+        return 'The free local check_payee tool covers basic recipient facts. This paid route adds chain-specific history and issuer signals; its verdict is heuristic.';
+    return 'This is a Nexus first-party paid offer; compare its result with free local tools before spending.';
 }

@@ -22,6 +22,7 @@ test('findPaidApi returns only relevant, live-checked first-party offers with pr
     assert.equal(result.results[0].priceUsd, 0.02);
     assert.deepEqual(result.results[0].chains, ['eip155:8453', 'solana:mainnet']);
     assert.equal(result.results[0].directory.source, 'Nexus first-party');
+    assert.match(result.results[0].localAlternative, /check_payee/);
     assert.match(result.note, /not independent recommendations/);
     assert.equal(result.results[0].live.verdict, 'ok');
 });
@@ -29,6 +30,7 @@ test('findPaidApi returns only relevant, live-checked first-party offers with pr
 test('multiword first-party query needs two matching terms and respects price and chain filters', async () => {
     const receipt = await findPaidApi({ query: 'Algorand transaction receipt', chain: 'algorand' }, { fetchImpl, check });
     assert.deepEqual(receipt.results.map(x => x.url), ['https://nexus.websystems.co/v1/tx-receipt']);
+    assert.match(receipt.results[0].localAlternative, /verify_payment/);
     const tooExpensive = await findPaidApi({ query: 'USDC pay safety', maxPriceUsd: 0.01 }, { fetchImpl, check });
     assert.equal(tooExpensive.results.length, 0);
 });
