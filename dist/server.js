@@ -145,6 +145,7 @@ async function handle(msg, env) {
     }
 }
 if (require.main === module) {
+    const MAX_MESSAGE_CHARS = 1_000_000;
     let buf = '';
     process.stdin.setEncoding('utf8');
     process.stdin.on('data', (chunk) => {
@@ -157,7 +158,7 @@ if (require.main === module) {
         while ((i = buf.indexOf('\n')) >= 0) {
             const line = buf.slice(0, i).trim();
             buf = buf.slice(i + 1);
-            if (!line)
+            if (!line || line.length > MAX_MESSAGE_CHARS)
                 continue;
             let msg;
             try {
@@ -169,5 +170,7 @@ if (require.main === module) {
             handle(msg).then((r) => { if (r)
                 process.stdout.write(JSON.stringify(r) + '\n'); });
         }
+        if (buf.length > MAX_MESSAGE_CHARS)
+            buf = '';
     });
 }

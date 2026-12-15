@@ -90,7 +90,7 @@ Seller and directory text is untrusted, so by design it does not reach your agen
 
 Hostnames are resolved first and refused if any answer is private. To probe a local test seller, set `PAYCHECK_ALLOW_LOCAL=1` in the `env` of your MCP config before your first session.
 
-The ledger is written to `~/.paycheck/ledger.jsonl`, or to the folder named by `PAYCHECK_DATA` (Hermes and Claude Code plugin data folders are used automatically). Public RPC endpoints rate-limit; if a lookup fails with a 429, try again in a minute.
+The ledger is written to `~/.paycheck/ledger.jsonl`, or to the folder named by `PAYCHECK_DATA` (Hermes and Claude Code plugin data folders are used automatically). On Unix, the ledger file is restricted to its owner; it is capped at 10 MiB, after which new entries are rejected. Public RPC endpoints rate-limit; if a lookup fails with a 429, try again in a minute.
 
 Other settings: `PAYCHECK_MAX_USD` (default 1), the price limit when the agent does not pass `max_price_usd`; `PAYCHECK_NO_RPC=1` skips payee lookups in `check_x402_endpoint` and `check_payee` (`verify_payment` always queries the chain, since that is its job).
 

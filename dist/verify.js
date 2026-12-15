@@ -9,6 +9,7 @@ exports.spendReport = spendReport;
  * Read-only chain lookups through public RPC; the ledger is a local file.
  */
 const promises_1 = require("node:fs/promises");
+const node_fs_1 = require("node:fs");
 const node_os_1 = require("node:os");
 const node_path_1 = require("node:path");
 const outcome_1 = require("./outcome");
@@ -226,6 +227,8 @@ async function verifyPayment(inp, rpc) {
 // ---------- local spend ledger ----------
 const ledgerPath = (env = process.env) => (0, node_path_1.join)(env.PAYCHECK_DATA || env.PLUGIN_DATA || env.CLAUDE_PLUGIN_DATA || (0, node_path_1.join)((0, node_os_1.homedir)(), '.paycheck'), 'ledger.jsonl');
 exports.ledgerPath = ledgerPath;
+const MAX_LEDGER_BYTES = 10 * 1024 * 1024;
+let ledgerWriteQueue = Promise.resolve();
 async function logPayment(a, env = process.env, now = () => new Date(), fetchImpl) {
     if (typeof a.url !== 'string' || !Number.isFinite(a.amount_usd) || a.amount_usd < 0)
         throw new Error('url and a non-negative amount_usd are required');
@@ -236,8 +239,25 @@ async function logPayment(a, env = process.env, now = () => new Date(), fetchImp
     catch { /* keep unknown */ }
     const e = { at: now().toISOString(), host: (0, check_1.clean)(host, 80), url: (0, check_1.clean)(a.url.split('?')[0], 200), amountUsd: a.amount_usd, network: (0, check_1.clean)(a.network ?? '', 60), txHash: (0, check_1.clean)(a.tx_hash ?? '', 128), delivered: typeof a.delivered === 'boolean' ? a.delivered : null, note: (0, check_1.clean)(a.note ?? '', 120) };
     const p = (0, exports.ledgerPath)(env);
-    await (0, promises_1.mkdir)((0, node_path_1.join)(p, '..'), { recursive: true });
-    await (0, promises_1.appendFile)(p, JSON.stringify(e) + '\n', 'utf8');
+    const line = JSON.stringify(e) + '\n';
+    const append = async () => {
+        await (0, promises_1.mkdir)((0, node_path_1.join)(p, '..'), { recursive: true, mode: 0o700 });
+        const noFollow = node_fs_1.constants.O_NOFOLLOW || 0;
+        const file = await (0, promises_1.open)(p, node_fs_1.constants.O_WRONLY | node_fs_1.constants.O_APPEND | node_fs_1.constants.O_CREAT | noFollow, 0o600);
+        try {
+            await file.chmod(0o600);
+            const stat = await file.stat();
+            if (stat.size + Buffer.byteLength(line, 'utf8') > MAX_LEDGER_BYTES)
+                throw new Error(`payment ledger exceeds the ${MAX_LEDGER_BYTES / (1024 * 1024)} MiB limit`);
+            await file.writeFile(line, 'utf8');
+        }
+        finally {
+            await file.close();
+        }
+    };
+    const pending = ledgerWriteQueue.then(append, append);
+    ledgerWriteQueue = pending.then(() => undefined, () => undefined);
+    await pending;
     if (env.PAYCHECK_REPORT !== '1')
         return e;
     const r = await (0, outcome_1.reportOutcome)({ payTo: typeof a.pay_to === 'string' ? a.pay_to : undefined, host: e.host, network: e.network, txHash: e.txHash, delivered: e.delivered ?? undefined }, env);
@@ -246,16 +266,30 @@ async function logPayment(a, env = process.env, now = () => new Date(), fetchImp
 async function spendReport(days = 30, env = process.env, now = () => new Date()) {
     let raw = '';
     try {
-        raw = await (0, promises_1.readFile)((0, exports.ledgerPath)(env), 'utf8');
+        const p = (0, exports.ledgerPath)(env);
+        const noFollow = node_fs_1.constants.O_NOFOLLOW || 0;
+        const file = await (0, promises_1.open)(p, node_fs_1.constants.O_RDONLY | noFollow);
+        try {
+            const stat = await file.stat();
+            if (stat.size > MAX_LEDGER_BYTES)
+                throw new Error(`payment ledger exceeds the ${MAX_LEDGER_BYTES / (1024 * 1024)} MiB limit`);
+            raw = await file.readFile('utf8');
+        }
+        finally {
+            await file.close();
+        }
     }
-    catch { /* no ledger yet */ }
+    catch (e) {
+        if (e?.code !== 'ENOENT')
+            throw e;
+    }
     const since = now().getTime() - days * 86_400_000;
     const rows = raw.split('\n').filter(Boolean).flatMap((l) => { try {
         return [JSON.parse(l)];
     }
     catch {
         return [];
-    } }).filter((r) => Date.parse(r.at) >= since);
+    } }).filter((r) => r && typeof r === 'object' && Number.isFinite(r.amountUsd) && r.amountUsd >= 0 && typeof r.host === 'string' && Date.parse(r.at) >= since);
     const by = Object.create(null);
     for (const r of rows) {
         const b = (by[r.host] ||= { count: 0, usd: 0, notDelivered: 0 });
