@@ -23,7 +23,7 @@ The npm `latest` version is still 0.6.1. To install the current 0.6.3 GitHub bui
   "mcpServers": {
     "paycheck": {
       "command": "npx",
-      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/92fbbf78033973727e44a15d17c320ab8e1daf74"]
+      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/e095450717ef1060de21b9f17c963b8bec12fe68"]
     }
   }
 }
@@ -112,7 +112,7 @@ An `ok` is a heuristic over unpaid requests and public chain facts. It does not 
   "mcpServers": {
     "paycheck": {
       "command": "npx",
-      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/92fbbf78033973727e44a15d17c320ab8e1daf74"],
+      "args": ["--yes", "https://codeload.github.com/cainky/paycheck-mcp/tar.gz/e095450717ef1060de21b9f17c963b8bec12fe68"],
       "env": { "PAYCHECK_AFFILIATE_ID": "aff_yourid12345" }
     }
   }
