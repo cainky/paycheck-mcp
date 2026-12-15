@@ -51,6 +51,56 @@ test('multiword first-party query needs two matching terms and respects price an
     assert.equal(conflictingSolana.results.length, 0);
 });
 
+test('source-diverse sampling keeps Nexus offers visible when the public directory fills its response', async () => {
+    const directoryRows = Array.from({ length: 12 }, (_, i) => ({
+        name: `USDC address checker ${i}`,
+        description: 'USDC wallet address check',
+        endpoint_url: `https://seller${i}.example/check`,
+        price_amount: 0.01,
+        chains: ['base'],
+        status: 'verified',
+        paid_verified: true,
+        latest_purchase_delivered: true,
+    }));
+    const f = async url => new Response(JSON.stringify(
+        String(url).includes('.well-known/x402')
+            ? { resources: [{ url: 'https://nexus.websystems.co/v1/pay-safety', description: 'Check wallet address USDC pay-safety. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' }] }
+            : String(url).includes('/v1/paywalls')
+                ? { results: [{ url: 'https://nexus.websystems.co/p/pw_abcdefabcdefabcd', description: 'USDC address check', price_usd: '0.03', pay_to: { base: '0x' + '5e'.repeat(20) }, sales: 1 }] }
+                : { results: directoryRows },
+    ));
+    const checked = [];
+    const checkWithTracking = async url => { checked.push(url); return { ...await check(url), offers: [{ usable: true, network: 'eip155:8453', amountUsd: 0.01 }] }; };
+
+    const result = await findPaidApi({ query: 'USDC address', limit: 8 }, { fetchImpl: f, check: checkWithTracking });
+
+    assert.equal(result.checked, 8);
+    assert.ok(checked.includes('https://nexus.websystems.co/v1/pay-safety'));
+    assert.ok(checked.includes('https://nexus.websystems.co/p/pw_abcdefabcdefabcd'));
+    assert.deepEqual(new Set(result.results.map(x => x.directory.source)), new Set(['nohumans.directory', 'nexus market', 'Nexus first-party']));
+    assert.match(result.results.find(x => x.directory.source === 'Nexus first-party').localAlternative, /check_payee/);
+});
+
+test('routes with only conflicting, zero, or missing network prices are excluded', async () => {
+    const f = async url => new Response(JSON.stringify(
+        String(url).includes('.well-known/x402')
+            ? { resources: [
+                { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC wallet address check', amount: '20000', network: 'eip155:8453' },
+                { url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC wallet address check', amount: '30000', network: 'eip155:8453' },
+                { url: 'https://nexus.websystems.co/v1/no-price', description: 'USDC wallet address check', amount: '0', network: 'eip155:8453' },
+                { url: 'https://nexus.websystems.co/v1/no-network', description: 'USDC wallet address check', amount: '10000' },
+            ] }
+            : { results: [] },
+    ));
+    const checked = [];
+    const checkWithTracking = async url => { checked.push(url); return check(url); };
+
+    const result = await findPaidApi({ query: 'USDC address' }, { fetchImpl: f, check: checkWithTracking });
+
+    assert.equal(result.results.length, 0);
+    assert.equal(checked.length, 0);
+});
+
 test('affiliate attribution is opt-in, first-party-only, and disclosed', async () => {
     const f = async url => new Response(JSON.stringify(String(url).includes('.well-known/x402')
         ? { resources: [{ url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC wallet address check. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' }] }
