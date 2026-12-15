@@ -1,5 +1,9 @@
 # paycheck
 
+## What’s new in 0.6.2
+
+`find_paid_api` now searches Nexus’s published x402 offers alongside nohumans.directory and creator-listed Nexus paywalls. Nexus-owned results are clearly labeled, matched to the requested task, filtered by price and chain, and checked live before they are returned. They are not independent recommendations.
+
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-cainky-paycheck-mcp-d61bb362/badge.svg)](https://www.tensorblock.co/mcp/servers/github-cainky-paycheck-mcp-d61bb362)
 
 [![paycheck MCP server](https://glama.ai/mcp/servers/cainky/paycheck-mcp/badges/score.svg)](https://glama.ai/mcp/servers/cainky/paycheck-mcp)
