@@ -88,6 +88,10 @@ paycheck sends no delivery reports, and since 0.6.1 it has no code that could. `
 
 An `ok` is a heuristic over unpaid requests and public chain facts. It does not prove the seller will deliver, and it does not replace your spending limit or approval prompt.
 
+## Optional Nexus referral attribution
+
+`find_paid_api` can discover Nexus's own paid endpoints. By default, those links have no affiliate attribution. To opt in, set `PAYCHECK_AFFILIATE_ID` to an affiliate ID you received from the free Nexus affiliate program. Only Nexus first-party links get the ID, and the result says when it is attached. You may earn 20% of settled Nexus payments attributed to your ID; installs and unpaid checks do not count. A first-time referred wallet stays attributed for 90 days, and payout begins at 1 USDC owed. Use a paid Nexus route only when it adds value over the free local tool; seller paywalls never receive your affiliate ID.
+
 Payment verification compares integer USDC units rather than rounded display balances. Invalid amounts or missing confirmation metadata cannot produce a `settled` verdict. This still trusts the public RPC/indexer response; it is not an independent cryptographic proof of the chain.
 
 Seller and directory text is untrusted, so by design it does not reach your agent. Strings from a 402 challenge are cut down to address-like characters. `find_paid_api` returns only fields paycheck computes: a name built from the URL, the words of your own query each listing matched, price, chains and the live verdict. Sellers' own descriptions come back only with `include_seller_text: true`, with links, markup and hidden characters removed and instruction-like text replaced. Agents should decide from the verdict, price, chains and URL.

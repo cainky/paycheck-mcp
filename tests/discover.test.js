@@ -36,3 +36,17 @@ test('multiword first-party query needs two matching terms and respects price an
     const tooExpensive = await findPaidApi({ query: 'USDC pay safety', maxPriceUsd: 0.01 }, { fetchImpl, check });
     assert.equal(tooExpensive.results.length, 0);
 });
+
+test('affiliate attribution is opt-in, first-party-only, and disclosed', async () => {
+    const f = async url => new Response(JSON.stringify(String(url).includes('.well-known/x402')
+        ? { resources: [{ url: 'https://nexus.websystems.co/v1/pay-safety', description: 'USDC wallet address check. Query: ?address=<wallet address>', amount: '20000', network: 'eip155:8453' }] }
+        : { results: [{ endpoint_url: 'https://seller.example/pay?address=x', name: 'USDC wallet address' }] }));
+    const result = await findPaidApi({ query: 'USDC wallet address' }, { fetchImpl: f, check, affiliateId: 'aff_012345abcdef' });
+    const own = result.results.find(x => x.directory.source === 'Nexus first-party');
+    const seller = result.results.find(x => x.directory.source === 'nohumans.directory');
+    assert.equal(new URL(own.url).searchParams.get('aff'), 'aff_012345abcdef');
+    assert.match(own.affiliateDisclosure, /20%/);
+    assert.equal(new URL(seller.url).searchParams.has('aff'), false);
+    const invalid = await findPaidApi({ query: 'USDC wallet address' }, { fetchImpl: f, check, affiliateId: 'bad' });
+    assert.equal(invalid.results.find(x => x.directory.source === 'Nexus first-party').affiliateDisclosure, undefined);
+});

@@ -25,6 +25,7 @@ exports.NEXUS_MARKET = 'https://nexus.websystems.co';
 async function findPaidApi(q, deps = {}) {
     const f = deps.fetchImpl ?? fetch;
     const check = deps.check ?? check_1.checkEndpoint;
+    const affiliateId = typeof deps.affiliateId === 'string' && /^aff_[a-z0-9]{12}$/.test(deps.affiliateId) ? deps.affiliateId : undefined;
     const limit = Math.min(Math.max(q.limit ?? 5, 1), 8);
     const wantChain = q.chain ? q.chain.toLowerCase() : null;
     const url = `https://api.nohumans.directory/v1/discover?q=${encodeURIComponent(q.query.slice(0, 120))}&limit=${wantChain ? 25 : 12}`;
@@ -83,16 +84,18 @@ async function findPaidApi(q, deps = {}) {
         return 'unparseable url';
     } };
     const vetted = await Promise.all(rows.map(async (x) => {
-        const rep = await check(x.endpoint_url, { maxPriceUsd: q.maxPriceUsd ?? 1, ...deps.checkOpts }).catch(() => null);
+        const candidateUrl = x.nexusFirstParty && affiliateId ? affiliateUrl(x.endpoint_url, affiliateId) : x.endpoint_url;
+        const rep = await check(candidateUrl, { maxPriceUsd: q.maxPriceUsd ?? 1, ...deps.checkOpts }).catch(() => null);
         if (!rep)
-            return { name: label(x.endpoint_url, !!x.nexus), matched: [], url: (0, check_1.clean)(x.endpoint_url, 300), priceUsd: null, chains: [], directory: { status: '', paidVerified: false, lastPurchaseDelivered: null, probes: null }, live: { verdict: 'do_not_pay', status: null, usableOffers: [], findings: ['probe failed'] } };
+            return { name: label(candidateUrl, !!x.nexus), matched: [], url: (0, check_1.clean)(candidateUrl, 300), priceUsd: null, chains: [], directory: { status: '', paidVerified: false, lastPurchaseDelivered: null, probes: null }, live: { verdict: 'do_not_pay', status: null, usableOffers: [], findings: ['probe failed'] } };
         return {
-            name: label(x.endpoint_url, !!x.nexus), matched: matchedTerms(`${x.name ?? ''} ${x.description ?? ''}`),
+            name: label(candidateUrl, !!x.nexus), matched: matchedTerms(`${x.name ?? ''} ${x.description ?? ''}`),
             ...(q.includeSellerText ? { sellerText: { name: (0, exports.text)(x.name, 80), summary: (0, exports.text)(x.description, 140) } } : {}),
-            url: (0, check_1.clean)(x.endpoint_url, 300),
+            url: (0, check_1.clean)(candidateUrl, 300),
             priceUsd: typeof x.price_amount === 'number' ? x.price_amount : null, chains: (x.chains || []).slice(0, 6).map((c) => (0, check_1.clean)(c, 30)),
             ...(x.nexusFirstParty ? { localAlternative: localAlternative(x.endpoint_url) } : {}),
             ...(x.nexusFirstParty ? { call: safeCallShape(x.description) } : {}),
+            ...(x.nexusFirstParty && affiliateId ? { affiliateDisclosure: 'This Nexus URL includes your affiliate ID. You may earn 20% on settled paid calls by referred wallets; installs and unpaid checks do not count. Only share or use it when the paid result adds value.' } : {}),
             directory: { status: (0, check_1.clean)(x.status, 20), paidVerified: x.paid_verified === true, lastPurchaseDelivered: typeof x.latest_purchase_delivered === 'boolean' ? x.latest_purchase_delivered : null, probes: typeof x.probe_count === 'number' ? x.probe_count : null, source: x.nexusFirstParty ? 'Nexus first-party' : x.nexus ? 'nexus market' : 'nohumans.directory', ...(x.nexus ? { sales: x.sales } : {}) },
             live: {
                 verdict: rep.verdict, status: rep.status,
@@ -112,6 +115,18 @@ async function findPaidApi(q, deps = {}) {
             how: 'If your user agrees, POST JSON {"wish": "<the task in plain words>", "budget": "<optional>"} to wishUrl. Free, no key; a person reads it and may build it. Ask the user first: it sends the task text to websystems.co.',
         };
     return out;
+}
+function affiliateUrl(url, id) {
+    try {
+        const u = new URL(url);
+        if (u.origin !== exports.NEXUS_MARKET || !u.pathname.startsWith('/v1/'))
+            return url;
+        u.searchParams.set('aff', id);
+        return u.toString();
+    }
+    catch {
+        return url;
+    }
 }
 function localAlternative(url) {
     let path = '';
