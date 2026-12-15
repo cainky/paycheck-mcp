@@ -105,9 +105,13 @@ async function findPaidApi(q, deps = {}) {
     // two sources: the nohumans.directory catalogue and the Nexus market (agent-made paywalls). Either may be down.
     const nexusUrl = `${exports.NEXUS_MARKET}/v1/paywalls?q=${encodeURIComponent(q.query.slice(0, 120))}&limit=10${typeof q.maxPriceUsd === 'number' ? `&max_price_usd=${q.maxPriceUsd}` : ''}`;
     const [dir, nex, firstParty] = await Promise.all([
-        f(url, { signal: AbortSignal.timeout(10000) }).then(async (r) => (r.ok ? (await r.json()) : { failed: r.status })).catch(() => ({ failed: 'unreachable' })),
-        deps.noNexus ? Promise.resolve(null) : f(nexusUrl, { signal: AbortSignal.timeout(8000) }).then(async (r) => (r.ok ? (await r.json()) : null)).catch(() => null),
-        deps.noNexus ? Promise.resolve(null) : f(`${exports.NEXUS_MARKET}/.well-known/x402`, { signal: AbortSignal.timeout(8000) }).then(async (r) => (r.ok ? (await r.json()) : null)).catch(() => null),
+        f(url, { redirect: 'manual', signal: AbortSignal.timeout(10000) }).then(async (r) => {
+            if (!r.ok)
+                return { failed: r.status };
+            return (await boundedJson(r, 1048576)) ?? { failed: 'invalid or oversized response' };
+        }).catch(() => ({ failed: 'unreachable' })),
+        deps.noNexus ? Promise.resolve(null) : f(nexusUrl, { redirect: 'manual', signal: AbortSignal.timeout(8000) }).then(async (r) => (r.ok ? await boundedJson(r, 1048576) : null)).catch(() => null),
+        deps.noNexus ? Promise.resolve(null) : f(`${exports.NEXUS_MARKET}/.well-known/x402`, { redirect: 'manual', signal: AbortSignal.timeout(8000) }).then(async (r) => (r.ok ? await boundedJson(r, 1048576) : null)).catch(() => null),
     ]);
     const firstPartyPosts = (Array.isArray(firstParty?.resources) ? firstParty.resources : []).filter((x) =>
         typeof x?.url === 'string' && x.url.startsWith(exports.NEXUS_MARKET + '/v1/') && x.method === 'POST'
@@ -115,7 +119,7 @@ async function findPaidApi(q, deps = {}) {
     let openapi = null;
     if (firstPartyPosts.length) {
         try {
-            const r = await f(`${exports.NEXUS_MARKET}/openapi.json`, { signal: AbortSignal.timeout(8000) });
+            const r = await f(`${exports.NEXUS_MARKET}/openapi.json`, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
             if (r.ok)
                 openapi = await boundedJson(r, 1048576);
         }

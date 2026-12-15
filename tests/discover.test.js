@@ -29,6 +29,26 @@ test('findPaidApi returns only relevant, live-checked first-party offers with pr
     assert.equal(result.results[0].live.verdict, 'ok');
 });
 
+test('catalog requests do not follow redirects and catalog JSON is size capped', async () => {
+    const options = [];
+    const f = async (url, init) => {
+        options.push(init);
+        if (String(url).includes('nohumans.directory')) {
+            return new Response(' '.repeat(1024 * 1024 + 1));
+        }
+        return new Response(JSON.stringify(String(url).includes('.well-known/x402')
+            ? { resources: [] }
+            : { results: [] }));
+    };
+
+    await assert.rejects(
+        findPaidApi({ query: 'USDC wallet' }, { fetchImpl: f, check }),
+        /invalid or oversized response/,
+    );
+    assert.ok(options.length >= 3);
+    assert.ok(options.every(option => option.redirect === 'manual'));
+});
+
 test('multiword first-party query needs two matching terms and respects price and chain filters', async () => {
     const receipt = await findPaidApi({ query: 'Algorand transaction receipt', chain: 'algorand' }, { fetchImpl, check });
     assert.deepEqual(receipt.results.map(x => x.url), ['https://nexus.websystems.co/v1/tx-receipt']);
