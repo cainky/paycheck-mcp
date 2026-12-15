@@ -1,6 +1,6 @@
 # paycheck
 
-## What’s in the GitHub build 0.6.2 (not yet on npm)
+## What’s in the GitHub build 0.6.3 (not yet on npm)
 
 `find_paid_api` now searches Nexus’s published x402 offers alongside nohumans.directory and creator-listed Nexus paywalls. Nexus-owned results are clearly labeled, matched to the requested task, filtered by price and chain, and checked live before they are returned. They are not independent recommendations.
 
@@ -16,7 +16,7 @@ With npm: `npx -y paycheck-mcp`, or in an MCP client config `{ "command": "npx",
 
 Needs Node 18 or newer. No npm dependencies. To run from a clone instead, point your agent at `dist/server.js`.
 
-The npm `latest` version is still 0.6.1. To install the current 0.6.2 GitHub build, use this commit-pinned codeload package in your MCP client config:
+The npm `latest` version is still 0.6.1. To install the current 0.6.3 GitHub build, use this commit-pinned codeload package in your MCP client config:
 
 ```json
 {
@@ -29,7 +29,7 @@ The npm `latest` version is still 0.6.1. To install the current 0.6.2 GitHub bui
 }
 ```
 
-This runs the exact GitHub commit shown in the URL and does not auto-update. Use the regular npm command after npm `latest` includes 0.6.2.
+This runs the exact GitHub commit shown in the URL and does not auto-update. Use the regular npm command after npm `latest` includes 0.6.3.
 
 Any MCP client (Cursor, Windsurf, Claude Desktop, Codex and most others take this shape):
 
