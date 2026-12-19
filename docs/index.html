@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>paycheck: check a seller before your AI agent pays it</title>
+<meta name="description" content="A read-only MCP server that checks an x402 (HTTP 402) endpoint before your agent pays, verifies the money moved, and keeps a spend ledger.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#14213d;background:#fff}
+a{color:#1d4ed8}
+.wrap{max-width:860px;margin:0 auto;padding:0 20px}
+header{padding:20px 0;border-bottom:1px solid #e5e7eb}
+header .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:-.01em}
+nav a{margin-left:18px;text-decoration:none;font-size:15px}
+.hero{padding:64px 0 40px}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.1;margin:0 0 18px;letter-spacing:-.025em}
+.lead{font-size:20px;color:#374151;max-width:640px;margin:0 0 28px}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;min-height:44px}
+.btn.p{background:#1d4ed8;color:#fff}
+.btn.s{border:1px solid #c7d2e5;color:#14213d}
+pre{background:#0f172a;color:#e2e8f0;padding:16px 18px;border-radius:10px;overflow-x:auto;font:14px/1.55 ui-monospace,Consolas,monospace;margin:16px 0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em}
+section{padding:36px 0;border-top:1px solid #e5e7eb}
+h2{font-size:26px;margin:0 0 14px;letter-spacing:-.015em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:16px}
+.card{border:1px solid #e5e7eb;border-radius:10px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0;color:#4b5563;font-size:15px}
+.tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1d4ed8;margin-bottom:6px}
+.note{background:#f3f6fc;border-left:4px solid #1d4ed8;padding:14px 18px;border-radius:0 8px 8px 0}
+footer{padding:28px 0 48px;color:#6b7280;font-size:14px;border-top:1px solid #e5e7eb}
+</style>
+</head>
+<body>
+<header><div class="wrap"><span class="brand">paycheck</span><nav><a href="https://github.com/cainky/paycheck-mcp">GitHub</a><a href="https://www.npmjs.com/package/paycheck-mcp">npm</a><a href="https://glama.ai/mcp/servers/cainky/paycheck-mcp">Glama</a></nav></div></header>
+
+<main>
+<div class="wrap hero">
+<h1>Check a seller before your AI agent pays it.</h1>
+<p class="lead">paycheck is an MCP server for x402 (HTTP 402) payments. It reads the price and payee a seller publishes, flags what looks wrong, confirms the money arrived, and keeps a local spend ledger. It never signs or sends a payment. No API key, no account.</p>
+<div class="btns"><a class="btn p" href="#install">Install</a><a class="btn s" href="https://github.com/cainky/paycheck-mcp">View on GitHub</a></div>
+</div>
+
+<div class="wrap">
+<section>
+<h2>Three steps around every payment</h2>
+<div class="grid">
+<div class="card"><span class="tag">Find</span><h3>find_paid_api</h3><p>Searches public directories for paid APIs that match a job, probes the best matches without paying, and ranks them.</p></div>
+<div class="card"><span class="tag">Before</span><h3>check_x402_endpoint</h3><p>Returns ok, caution or do_not_pay. Flags a bad payee address, a price over your limit, a payee that differs from the one published, and redirects.</p></div>
+<div class="card"><span class="tag">Before</span><h3>check_payee</h3><p>Checks the address for its chain. On Base, whether it is a contract and has ever sent a transaction. On Algorand, whether it has opted in to USDC.</p></div>
+<div class="card"><span class="tag">After</span><h3>verify_payment</h3><p>Looks the transaction up on Base, Solana or Algorand. Only a result of settled means the money arrived, and it must have gone to the right address.</p></div>
+<div class="card"><span class="tag">After</span><h3>log_payment, spend_report</h3><p>A ledger on your machine. Totals by seller, and how much went to requests that were not delivered.</p></div>
+</div>
+</section>
+
+<section id="install">
+<h2>Install</h2>
+<p>Needs Node 18 or newer. Add it to any MCP client:</p>
+<pre>{
+  "mcpServers": {
+    "paycheck": { "command": "npx", "args": ["-y", "paycheck-mcp"] }
+  }
+}</pre>
+<p>Claude Code:</p>
+<pre>claude mcp add paycheck -- npx -y paycheck-mcp</pre>
+<p>Hermes:</p>
+<pre>hermes plugins install cainky/paycheck-mcp
+hermes plugins enable paycheck</pre>
+<p>Works with Claude Code, Claude Desktop, Cursor, Codex, Windsurf, Hermes, OpenClaw and other agents that can run an MCP server.</p>
+</section>
+
+<section>
+<h2>What leaves your machine</h2>
+<p>No telemetry and no analytics. paycheck contacts only the endpoint you ask it to check, public chain RPCs and indexers for the address or transaction you ask about, and the public directories when you call find_paid_api. The ledger records only a URL's origin, never credentials or paths.</p>
+</section>
+
+<section>
+<h2>Limits</h2>
+<p class="note">An ok is a judgment from unpaid requests and public chain data. It does not prove the seller will deliver, and it does not replace your own spending limit or approval prompt.</p>
+</section>
+</div>
+</main>
+
+<footer><div class="wrap">AGPL-3.0-only. Built by Kyle Cain, <a href="https://www.websystems.co">WebSystems</a>.</div></footer>
+</body>
+</html>
